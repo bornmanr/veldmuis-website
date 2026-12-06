@@ -134,7 +134,12 @@
   .node text.count { fill: var(--teal); font-size: 9.5px; text-anchor: end; }
   .node.kind-meta rect.accent { fill: var(--orange); }
   .node.kind-pkg rect.accent { fill: #d07a4a; }
-  .node.kind-bundle rect.accent { fill: var(--blue); }
+  .node.kind-bundle rect.accent { fill: #5f7d8c; }
+  .node.kind-ext rect.accent { fill: var(--blue); }
+  .node.kind-ext rect.box { fill: #191f25; stroke: #34434d; }
+  .node.kind-ext:hover rect.box { stroke: var(--blue); }
+  .node.kind-ext text.label { font-size: 11px; font-weight: 500; }
+  .node.kind-ext text.size { fill: var(--blue); font-size: 9.5px; }
   .node.kind-leaf rect.accent { fill: var(--green); }
   .node.kind-media rect.accent { fill: var(--purple); }
   .node.kind-installer rect.accent { fill: var(--yellow); }
@@ -277,6 +282,8 @@
         <span class="lg"><span class="sw" style="background:#d8b45a"></span>installer / context</span>
         <span class="lg"><span class="sw" style="background:#9aa7b4"></span>repo infrastructure</span>
         <span class="lg"><span class="sw" style="background:#76c7a8"></span>NVIDIA binary</span>
+        <span class="lg"><span class="sw" style="background:#5f7d8c"></span>external bundle</span>
+        <span class="lg"><span class="sw" style="background:#79a9d8"></span>external Arch package</span>
         <span class="lg"><span class="sw" style="background:#6b5a4f;opacity:.6"></span>greyed = optional, not installed</span>
         <span class="lg"><span class="ln" style="border-color:#7a5b49"></span>depends on</span>
         <span class="lg"><span class="ln" style="border-color:#e59c3f;border-top-style:dashed"></span>installer selects</span>
@@ -995,6 +1002,46 @@ const COL_OVERRIDE = {
 };
 NODES.forEach(n => { if (COL_OVERRIDE[n.id] !== undefined) n.col = COL_OVERRIDE[n.id]; });
 
+// External Arch packages: every package listed by an external bundle becomes its own
+// block, laid out in dedicated columns to the right of the Veldmuis repository nodes.
+const EXT_COL_START = 7;
+const EXT_COLS = 7;
+const EXT_H = 32;
+const EXT_INDENT = 16;
+const extColumnLoad = new Array(EXT_COLS).fill(0);
+const extByBundle = new Map();
+NODES.filter(n => n.kind === 'bundle' && n.items && n.items.length).forEach(b => {
+  let target = 0;
+  for (let i = 1; i < EXT_COLS; i += 1) if (extColumnLoad[i] < extColumnLoad[target]) target = i;
+  const col = EXT_COL_START + target;
+  b.col = col;
+  extColumnLoad[target] += 46 + 30;
+  const children = b.items.map(it => {
+    const node = {
+      id: 'ext:' + b.id + ':' + it.name, label: it.name, sub: b.label,
+      kind: 'ext', group: b.group, col, tags: b.tags, size: it.size,
+      desc: it.why, why: it.why,
+      impact: 'Installed only through ' + b.label + '.',
+      verdict: b.verdict || 'keep', deps: [], parent: b.id,
+      build: it.build, opt: it.opt
+    };
+    b.deps = (b.deps || []).concat(node.id);
+    extColumnLoad[target] += EXT_H + 9;
+    return node;
+  });
+  extByBundle.set(b.id, children);
+});
+// Keep each bundle block directly above the package blocks it expands into.
+const nodesWithExternal = [];
+NODES.forEach(n => {
+  nodesWithExternal.push(n);
+  const children = extByBundle.get(n.id);
+  if (children) nodesWithExternal.push(...children);
+});
+NODES.length = 0;
+NODES.push(...nodesWithExternal);
+const EXTERNAL_COUNT = NODES.filter(n => n.kind === 'ext').length;
+
 NODE_BY_ID = Object.fromEntries(NODES.map(n => [n.id, n]));
 
 // Build reverse dependency map.
@@ -1049,11 +1096,12 @@ const GPU_META = {
 };
 let currentView = 'default', gpuProfile = 'all-open-source';
 function visibleNodes() {
-  if (currentView === 'installer') return NODES.filter(n => INSTALLER_IDS.has(n.id));
+  const external = NODES.filter(n => n.kind === 'ext' || n.kind === 'bundle');
+  if (currentView === 'installer') return external.concat(NODES.filter(n => INSTALLER_IDS.has(n.id)));
   if (currentView === 'graphics') {
-    return NODES.filter(n => GRAPHICS_PROFILES[gpuProfile].includes(n.id));
+    return external.concat(NODES.filter(n => GRAPHICS_PROFILES[gpuProfile].includes(n.id)));
   }
-  return NODES.filter(n => DEFAULT_IDS.has(n.id));
+  return external.concat(NODES.filter(n => DEFAULT_IDS.has(n.id)));
 }
 function isOptionalNode(n) {
   return (n.tags || []).includes('optional') && !(n.tags || []).includes('default');
@@ -1071,7 +1119,7 @@ const svg = document.getElementById('map');
 const mapWrap = document.getElementById('mapWrap');
 
 function layout() {
-  for (let col = 0; col < COLS; col++) {
+  for (let col = 0; col < EXT_COL_START + EXT_COLS; col++) {
     let y = TOP, lastGroup = null;
     NODES.filter(n => n.col === col).forEach(n => {
       if (n.group !== lastGroup) {
@@ -1080,10 +1128,12 @@ function layout() {
         y += 21;
         lastGroup = n.group;
       }
-      n.x = X0 + col * COLW;
+      const h = n.kind === 'ext' ? EXT_H : NH;
+      n.x = X0 + col * COLW + (n.kind === 'ext' ? EXT_INDENT : 0);
       n.y = y;
-      n.w = NW; n.h = NH; n.visible = true;
-      y += NH + VGAP;
+      n.w = n.kind === 'ext' ? NW - EXT_INDENT : NW;
+      n.h = h; n.visible = true;
+      y += h + VGAP;
     });
   }
 }
@@ -1121,6 +1171,10 @@ function short(s, max) {
 
 function edgePath(a, b) {
   const ay = a.y + a.h / 2, by = b.y + b.h / 2;
+  if (a.col === b.col && b.y >= a.y + a.h) {
+    const x = b.x + 10, y1 = a.y + a.h, y2 = b.y;
+    return 'M' + x + ',' + y1 + ' C' + x + ',' + (y1 + 16) + ' ' + x + ',' + (y2 - 16) + ' ' + x + ',' + y2;
+  }
   if (a.col < b.col) {
     const x1 = a.x + a.w, x2 = b.x, dx = Math.max(34, (x2 - x1) * 0.5);
     return 'M' + x1 + ',' + ay + ' C' + (x1 + dx) + ',' + ay + ' ' + (x2 - dx) + ',' + by + ' ' + x2 + ',' + by;
@@ -1162,17 +1216,25 @@ NODES.forEach(n => {
   const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
   label.setAttribute('class', 'label'); label.setAttribute('x', 13); label.setAttribute('y', 20);
   label.textContent = short(n.label, 31);
-  const sub = document.createElementNS('http://www.w3.org/2000/svg', 'text');
-  sub.setAttribute('class', 'sub'); sub.setAttribute('x', 13); sub.setAttribute('y', 35);
-  sub.textContent = short(n.sub || '', 41);
-  g.append(box, accent, label, sub);
+  if (n.kind === 'ext') {
+    g.append(box, accent, label);
+    const s = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    s.setAttribute('class', 'size'); s.setAttribute('x', n.w - 9); s.setAttribute('y', 20);
+    s.textContent = fmt(n.size);
+    g.appendChild(s);
+  } else {
+    const sub = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    sub.setAttribute('class', 'sub'); sub.setAttribute('x', 13); sub.setAttribute('y', 35);
+    sub.textContent = short(n.sub || '', 41);
+    g.append(box, accent, label, sub);
+  }
 
   if (n.kind === 'bundle' && n.items) {
     const c = document.createElementNS('http://www.w3.org/2000/svg', 'text');
     c.setAttribute('class', 'count'); c.setAttribute('x', n.w - 9); c.setAttribute('y', 35);
     c.textContent = n.items.length + ' pkgs';
     g.appendChild(c);
-  } else if (n.size !== null && n.size !== undefined) {
+  } else if (n.kind !== 'ext' && n.size !== null && n.size !== undefined) {
     const s = document.createElementNS('http://www.w3.org/2000/svg', 'text');
     s.setAttribute('class', 'size'); s.setAttribute('x', n.w - 9); s.setAttribute('y', 20);
     s.textContent = fmt(n.size);
@@ -1294,12 +1356,12 @@ function updateViewChrome() {
   }
   if (currentView === 'default') {
     gpuSelect.hidden = true;
-    stats.textContent = '20 repo packages · 7 NVIDIA binaries · 758 pkgs / 4.31 GiB desktop stack';
-    note.innerHTML = '<strong>Default install.</strong> Greyed packages are optional and are not installed unless selected during install. Click a package to see the external Arch packages it installs. Graphics drivers are a separate choice in the Graphics view.';
+    stats.textContent = '20 repo packages · 7 NVIDIA binaries · ' + EXTERNAL_COUNT + ' external Arch packages';
+    note.innerHTML = '<strong>Default install.</strong> Greyed packages are optional and are not installed unless selected during install. External Arch packages are the blue blocks on the right, grouped under the bundle that pulls them. Graphics drivers are a separate choice in the Graphics view.';
   } else if (currentView === 'installer') {
     gpuSelect.hidden = true;
-    stats.textContent = 'Live ISO only · Calamares installer stack';
-    note.innerHTML = '<strong>Installer view.</strong> These packages run from the live ISO. They are not the target desktop; the target is the Default view. Click a package to see its external live-ISO packages.';
+    stats.textContent = 'Live ISO only · Calamares installer stack · ' + EXTERNAL_COUNT + ' external Arch packages';
+    note.innerHTML = '<strong>Installer view.</strong> These packages run from the live ISO. They are not the target desktop; the target is the Default view. Blue blocks are the external Arch packages each bundle installs.';
   } else {
     gpuSelect.hidden = false;
     document.querySelectorAll('#gpuSelect .chip').forEach(c => c.classList.toggle('on', c.dataset.gpu === gpuProfile));
@@ -1332,10 +1394,11 @@ function relayout() {
         y += 21;
         lastGroup = n.group;
       }
-      n.x = colX.get(c);
+      n.x = colX.get(c) + (n.kind === 'ext' ? EXT_INDENT : 0);
       n.y = y;
-      n.w = NW; n.h = NH;
-      y += NH + VGAP;
+      n.w = n.kind === 'ext' ? NW - EXT_INDENT : NW;
+      n.h = n.kind === 'ext' ? EXT_H : NH;
+      y += n.h + VGAP;
     });
   });
   NODES.forEach(n => {
@@ -1388,7 +1451,7 @@ function chip(id) {
   if (!n) return '';
   return '<span class="pkgchip" data-jump="' + id + '">' + n.label + (n.size !== null ? ' · ' + fmt(n.size) : '') + '</span>';
 }
-const KIND_LABEL = {meta:'metapackage', pkg:'package', bundle:'external bundle', leaf:'size hotspot', media:'live media', installer:'installer', infra:'repo infrastructure', nvidia:'NVIDIA 580xx'};
+const KIND_LABEL = {meta:'metapackage', pkg:'package', bundle:'external bundle', ext:'external Arch package', leaf:'size hotspot', media:'live media', installer:'installer', infra:'repo infrastructure', nvidia:'NVIDIA 580xx'};
 
 function select(id) {
   const target = NODE_BY_ID[id];
@@ -1412,7 +1475,7 @@ function select(id) {
   const panel = document.getElementById('panel');
   const body = document.getElementById('panelBody');
   const dep = (n.deps || []).map(d => NODE_BY_ID[d]).filter(d => d && GRAPH_IDS.has(d.id));
-  const req = (n.requiredBy || []).map(r => NODE_BY_ID[r]).filter(r => r && GRAPH_IDS.has(r.id));
+  const req = (n.requiredBy || []).map(r => NODE_BY_ID[r]).filter(r => r && (GRAPH_IDS.has(r.id) || r.kind === 'bundle'));
   const extMap = new Map();
   (n.deps || []).forEach(d => {
     const nd = NODE_BY_ID[d];
@@ -1529,6 +1592,7 @@ function buildInventory() {
     map.set(name, {name, layers:[layer], why, size, build:!!build, opt:!!opt});
   };
   NODES.forEach(n => {
+    if (n.kind === 'ext') return;
     if (n.items) n.items.forEach(it => push(it.name, n.label, it.why, it.size, it.build, it.opt));
     else if (n.size !== null && n.size !== undefined) push(n.label, n.group, n.desc, n.size, false, false);
   });
