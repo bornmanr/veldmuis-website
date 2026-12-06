@@ -1,0 +1,1563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Veldmuis package map</title>
+<style>
+  :root {
+    --bg: #120f0d;
+    --panel: #1c1512;
+    --panel2: #241a16;
+    --line: #4a3228;
+    --line2: #6b4a39;
+    --text: #f3e7dc;
+    --muted: #bda291;
+    --dim: #7d6558;
+    --orange: #e59c3f;
+    --orange2: #f5b85f;
+    --red: #e0715f;
+    --green: #8bbf7a;
+    --blue: #79a9d8;
+    --purple: #b48bd0;
+    --teal: #76c7a8;
+    --yellow: #d8b45a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    overflow: hidden;
+  }
+  #app { display: flex; flex-direction: column; height: 100vh; }
+  header {
+    flex: 0 0 auto;
+    display: flex; align-items: center; gap: 18px;
+    padding: 10px 16px;
+    background: linear-gradient(180deg, #211814, #191210);
+    border-bottom: 1px solid var(--line);
+    z-index: 10;
+  }
+  .brand { display: flex; flex-direction: column; min-width: 250px; }
+  .brand h1 { margin: 0; font-size: 16px; letter-spacing: .2px; }
+  .brand .stats { color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+  .toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1; }
+  .search {
+    position: relative;
+  }
+  .search input {
+    width: 230px; padding: 7px 10px 7px 30px;
+    background: #140f0d; color: var(--text);
+    border: 1px solid var(--line); border-radius: 7px;
+    outline: none; font: inherit; font-size: 12.5px;
+  }
+  .search input:focus { border-color: var(--orange); }
+  .search svg { position: absolute; left: 9px; top: 8px; width: 14px; height: 14px; stroke: var(--dim); fill: none; }
+  button {
+    background: #241a16; color: var(--text);
+    border: 1px solid var(--line); border-radius: 7px;
+    padding: 7px 10px; cursor: pointer; font: inherit; font-size: 12.5px;
+  }
+  button:hover { border-color: var(--orange); color: var(--orange2); }
+  button.on { background: #3a271d; border-color: var(--orange); color: var(--orange2); }
+  .chips { display: flex; gap: 5px; flex-wrap: wrap; }
+  .chip {
+    padding: 5px 8px; border-radius: 999px; font-size: 11.5px;
+    border: 1px solid var(--line); background: #1a1310; color: var(--muted);
+    cursor: pointer; user-select: none;
+  }
+  .chip.on { color: var(--text); border-color: var(--line2); background: #2c1f19; }
+  .chip[data-tag="default"].on { border-color: #a9742e; }
+  .chip[data-tag="optional"].on { border-color: #5f8f53; }
+  .chip[data-tag="installer"].on { border-color: #8c6bb0; }
+  .chip[data-tag="nvidia"].on { border-color: #4f9c83; }
+  .chip[data-tag="infra"].on { border-color: #7f8c99; }
+  .hint { color: var(--dim); font-size: 11px; }
+  .viewtabs {
+    display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden;
+  }
+  .viewtab {
+    border: 0; border-radius: 0; padding: 7px 12px; background: #1a1310;
+    color: var(--muted); font-size: 12px;
+  }
+  .viewtab + .viewtab { border-left: 1px solid var(--line); }
+  .viewtab.on { background: #3a271d; color: var(--orange2); }
+  .view-note {
+    flex: 0 0 auto; padding: 7px 16px; border-bottom: 1px solid var(--line);
+    background: #18110e; color: var(--muted); font-size: 11.5px;
+  }
+  .view-note strong { color: var(--orange2); font-weight: 700; }
+  .view-note .pkglist { display: none; }
+  .view-packages {
+    flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: 5px;
+    padding: 7px 16px 8px; border-bottom: 1px solid var(--line);
+    background: #17110e;
+  }
+  .view-packages .label { color: var(--dim); font-size: 10.5px; align-self: center; margin-right: 4px; text-transform: uppercase; letter-spacing: 1px; }
+  .view-packages .pkgchip.static { cursor: default; }
+  .view-packages .pkgchip.static:hover { color: var(--muted); border-color: var(--line); }
+  [hidden] { display: none !important; }
+  main { flex: 1 1 auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; min-height: 0; position: relative; }
+  #mapWrap { min-width: 0; position: relative; overflow: hidden; background: radial-gradient(circle at 30% 20%, #1a1310 0, #120f0d 55%); }
+  #map { width: 100%; height: 100%; display: block; cursor: grab; }
+  #map.dragging { cursor: grabbing; }
+  .edge { fill: none; stroke: #7a5b49; stroke-width: 1.35; opacity: .55; transition: opacity .15s, stroke-width .15s; }
+  .edge.install { stroke: var(--orange); stroke-dasharray: 5 4; }
+  .edge.iso { stroke: var(--purple); stroke-dasharray: 2 4; }
+  .edge.build { stroke: var(--teal); stroke-dasharray: 1 4; }
+  .edge.shared { stroke: var(--green); stroke-dasharray: 3 5; }
+  .edge.legacy { stroke: var(--red); stroke-dasharray: 6 4; }
+  .edge.dim { opacity: .08; }
+  .edge.active { opacity: 1; stroke-width: 2.4; }
+  .edge.active.up { stroke: var(--red); }
+  .edge.active.down { stroke: var(--blue); }
+  .edge.hover { opacity: .95; stroke-width: 2.1; }
+  .edge.optional-edge { opacity: .2; stroke-dasharray: 2 5; }
+  .edge.optional-edge.active, .edge.optional-edge.hover { opacity: 1; }
+  .node { cursor: pointer; }
+  .node rect.box { fill: #221813; stroke: #3f2b22; stroke-width: 1; rx: 8; }
+  .node:hover rect.box { stroke: var(--orange); }
+  .node.selected rect.box { stroke: var(--orange2); stroke-width: 2; fill: #2a1c16; }
+  .node.dim { opacity: .16; }
+  .node.optional-dim { opacity: .42; }
+  .node.optional-dim:hover, .node.optional-dim.selected { opacity: 1; }
+  .node.dim.optional-dim { opacity: .12; }
+  .node.match rect.box { stroke: var(--orange); stroke-width: 2; }
+  .node.desc rect.box { stroke: var(--blue); }
+  .node.anc rect.box { stroke: var(--red); }
+  .node rect.accent { width: 4; rx: 2; }
+  .node text.label { fill: var(--text); font-size: 11.8px; font-weight: 600; }
+  .node text.sub { fill: var(--muted); font-size: 9.6px; }
+  .node text.size { fill: var(--orange2); font-size: 10px; font-weight: 600; text-anchor: end; }
+  .node text.count { fill: var(--teal); font-size: 9.5px; text-anchor: end; }
+  .node.kind-meta rect.accent { fill: var(--orange); }
+  .node.kind-pkg rect.accent { fill: #d07a4a; }
+  .node.kind-bundle rect.accent { fill: var(--blue); }
+  .node.kind-leaf rect.accent { fill: var(--green); }
+  .node.kind-media rect.accent { fill: var(--purple); }
+  .node.kind-installer rect.accent { fill: var(--yellow); }
+  .node.kind-infra rect.accent { fill: #9aa7b4; }
+  .node.kind-nvidia rect.accent { fill: var(--teal); }
+  .groupHeader { fill: var(--dim); font-size: 10px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; }
+  #legend {
+    position: absolute; left: 14px; bottom: 12px; z-index: 4;
+    display: flex; flex-wrap: wrap; gap: 10px 14px; max-width: min(900px, 78%);
+    padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
+    background: rgba(22,16,13,.88); backdrop-filter: blur(6px);
+    color: var(--muted); font-size: 10.5px;
+  }
+  .lg { display: flex; align-items: center; gap: 5px; }
+  .sw { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+  .ln { width: 22px; height: 0; border-top: 2px solid; display: inline-block; }
+  #zoom { position: absolute; right: 14px; bottom: 12px; z-index: 4; display: flex; gap: 6px; }
+  #zoom button { width: 32px; height: 30px; padding: 0; font-size: 16px; }
+  #panel {
+    width: 0; max-width: 42vw; min-width: 0;
+    border-left: 0 solid var(--line); background: var(--panel);
+    overflow: hidden; padding: 0; z-index: 9;
+  }
+  #panel.open {
+    width: 370px; max-width: 42vw; border-left-width: 1px;
+    overflow-y: auto; padding: 18px 18px 40px;
+  }
+  #panel h2 { margin: 2px 0 4px; font-size: 19px; line-height: 1.2; word-break: break-word; }
+  #panel .eyebrow { color: var(--orange); font-size: 10.5px; letter-spacing: 1.2px; text-transform: uppercase; font-weight: 700; }
+  #panel .desc { color: var(--muted); margin: 8px 0 14px; }
+  #panel h3 { margin: 18px 0 6px; font-size: 11px; color: var(--dim); letter-spacing: 1.1px; text-transform: uppercase; }
+  #panel p { margin: 0 0 8px; }
+  .statgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0; }
+  .stat { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .stat b { display: block; font-size: 16px; color: var(--orange2); }
+  .stat span { font-size: 10.5px; color: var(--muted); }
+  .badge { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 10px; border: 1px solid var(--line2); color: var(--muted); margin-right: 4px; }
+  .badge.keep { color: var(--green); border-color: #4f7a45; }
+  .badge.optional { color: var(--blue); border-color: #466f92; }
+  .badge.review { color: var(--orange); border-color: #8a642c; }
+  .badge.drop { color: var(--red); border-color: #8a4238; }
+  .impact { background: #1a1210; border-left: 3px solid var(--orange); padding: 8px 10px; border-radius: 0 6px 6px 0; color: #e7cdb8; }
+  .chips.wrap { display: flex; flex-wrap: wrap; gap: 5px; }
+  .pkgchip { font-size: 11px; padding: 3px 7px; border-radius: 6px; background: #1a1310; border: 1px solid var(--line); cursor: pointer; color: var(--muted); }
+  .pkgchip:hover { color: var(--orange2); border-color: var(--orange); }
+  table { border-collapse: collapse; width: 100%; font-size: 11.5px; }
+  th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid #33231c; vertical-align: top; }
+  th { color: var(--dim); font-size: 10px; text-transform: uppercase; letter-spacing: .6px; position: sticky; top: 0; background: var(--panel); }
+  td.n { color: var(--orange2); white-space: nowrap; }
+  td.s { text-align: right; color: var(--muted); white-space: nowrap; }
+  td.extname { color: var(--orange2); }
+  .extwhy { display: block; color: var(--dim); font-size: 10px; line-height: 1.35; margin-top: 2px; }
+  .overlay {
+    position: fixed; inset: 0; z-index: 30; background: rgba(8,6,5,.72);
+    display: none; align-items: stretch; justify-content: center; padding: 34px;
+    backdrop-filter: blur(3px);
+  }
+  .overlay.open { display: flex; }
+  .modal {
+    width: min(1080px, 100%); background: #17110e; border: 1px solid var(--line);
+    border-radius: 12px; display: flex; flex-direction: column; overflow: hidden;
+  }
+  .modal header { background: #211814; }
+  .modal .body { overflow: auto; padding: 18px 22px 28px; }
+  .modal h2 { margin: 0 0 4px; font-size: 18px; }
+  .modal .sub { color: var(--muted); font-size: 12px; margin-bottom: 16px; }
+  .finding { border: 1px solid var(--line); border-radius: 10px; padding: 13px 15px; margin: 0 0 12px; background: #1c1512; }
+  .finding .top { display: flex; align-items: baseline; gap: 9px; flex-wrap: wrap; }
+  .finding h3 { margin: 0; font-size: 14.5px; }
+  .sev { font-size: 9.5px; font-weight: 700; letter-spacing: .8px; padding: 2px 6px; border-radius: 4px; border: 1px solid; }
+  .sev.high { color: var(--red); border-color: #8a4238; }
+  .sev.med { color: var(--orange); border-color: #8a642c; }
+  .sev.info { color: var(--blue); border-color: #466f92; }
+  .finding p { color: var(--muted); margin: 7px 0 0; }
+  .finding code { color: #e8c9a4; background: #211813; padding: 1px 4px; border-radius: 4px; font-size: 11px; }
+  .modal .body > h3 { margin-top: 22px; }
+  .whatif td { font-size: 11.8px; }
+  .whatif .save { color: var(--orange2); font-weight: 700; white-space: nowrap; }
+  .note { color: var(--dim); font-size: 11px; margin-top: 10px; }
+  .back-link {
+    color: var(--muted); text-decoration: none; font-size: 11.5px;
+    padding: 7px 9px; border: 1px solid var(--line); border-radius: 7px;
+    white-space: nowrap;
+  }
+  .back-link:hover { color: var(--orange2); border-color: var(--orange); }
+  @media (max-width: 900px) {
+    #panel { max-width: 92vw; width: 92vw; }
+    .brand { min-width: 0; }
+    .brand .stats { display: none; }
+    .search input { width: 160px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <a class="back-link" href="./">← Veldmuis</a>
+    <div class="brand">
+      <h1>Veldmuis package map</h1>
+      <div class="stats" id="stats">20 repo packages · 7 NVIDIA binaries · 758 pkgs / 4.31 GiB desktop stack</div>
+    </div>
+    <div class="toolbar">
+      <div class="search">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg>
+        <input id="search" type="search" placeholder="Search packages, reasons, sizes…" autocomplete="off">
+      </div>
+      <div class="viewtabs" id="viewtabs" role="tablist" aria-label="Package map view">
+        <button class="viewtab on" data-view="default" role="tab" aria-selected="true">Default</button>
+        <button class="viewtab" data-view="installer" role="tab" aria-selected="false">Installer</button>
+        <button class="viewtab" data-view="graphics" role="tab" aria-selected="false">Graphics</button>
+      </div>
+      <div class="chips" id="gpuSelect" hidden>
+        <button class="chip on" data-gpu="all-open-source">All open-source</button>
+        <button class="chip" data-gpu="amd-open-source">AMD</button>
+        <button class="chip" data-gpu="intel-open-source">Intel onboard</button>
+        <button class="chip" data-gpu="nvidia-open-source">NVIDIA Nouveau</button>
+        <button class="chip" data-gpu="nvidia-580xx-dkms">NVIDIA 580xx</button>
+      </div>
+      <button id="btnInventory">Inventory</button>
+    </div>
+  </header>
+  <div class="view-note" id="viewNote"></div>
+  <div class="view-packages" id="viewPackages" hidden></div>
+  <main>
+    <div id="mapWrap">
+      <svg id="map" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L8,4 L0,8 z" fill="#7a5b49"></path>
+          </marker>
+          <marker id="arrOn" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L8,4 L0,8 z" fill="#e59c3f"></path>
+          </marker>
+        </defs>
+        <g id="viewport"></g>
+      </svg>
+      <div id="legend">
+        <span class="lg"><span class="sw" style="background:#e59c3f"></span>metapackage</span>
+        <span class="lg"><span class="sw" style="background:#d07a4a"></span>package</span>
+        <span class="lg"><span class="sw" style="background:#d8b45a"></span>installer / context</span>
+        <span class="lg"><span class="sw" style="background:#9aa7b4"></span>repo infrastructure</span>
+        <span class="lg"><span class="sw" style="background:#76c7a8"></span>NVIDIA binary</span>
+        <span class="lg"><span class="sw" style="background:#6b5a4f;opacity:.6"></span>greyed = optional, not installed</span>
+        <span class="lg"><span class="ln" style="border-color:#7a5b49"></span>depends on</span>
+        <span class="lg"><span class="ln" style="border-color:#e59c3f;border-top-style:dashed"></span>installer selects</span>
+        <span class="lg"><span class="ln" style="border-color:#b48bd0;border-top-style:dotted"></span>live ISO</span>
+        <span class="lg">click a node · drag to pan · wheel to zoom</span>
+      </div>
+      <div id="zoom">
+        <button id="zin" title="Zoom in">+</button>
+        <button id="zout" title="Zoom out">−</button>
+        <button id="zfit" title="Fit" style="font-size:12px">fit</button>
+      </div>
+    </div>
+    <aside id="panel">
+      <div id="panelBody"></div>
+    </aside>
+  </main>
+</div>
+
+<div class="overlay" id="inventoryOverlay">
+  <div class="modal">
+    <header>
+      <div class="brand" style="flex:1"><h1>Package inventory</h1><div class="stats" id="invStats"></div></div>
+      <div class="toolbar" style="flex:0"><div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-4-4"></path></svg><input id="invSearch" type="search" placeholder="Filter inventory…"></div><button class="closeModal">Close</button></div>
+    </header>
+    <div class="body"><table id="invTable"><thead><tr><th>Package</th><th>Layer</th><th>Why</th><th style="text-align:right">Size</th></tr></thead><tbody></tbody></table><div class="note">Sizes are installed footprints measured against the current Veldmuis package set. Bundles list Arch packages once; a package can appear under more than one layer if several metapackages select it.</div></div>
+  </div>
+</div>
+
+<script>
+const NODES = [
+  // ---------------- live media / installer ----------------
+  {id:'iso', label:'archiso live profile', sub:'UEFI network installer media', col:0, group:'Live media', kind:'media', tags:['installer'], size:null,
+   desc:'The archiso profile in archiso/veldmuis. Builds the live ISO: kernel, firmware, a minimal Plasma session, Calamares and the Veldmuis installer packages.',
+   why:'The live image is deliberately installer-only. It resolves both Arch and Veldmuis packages from signed network repositories; no package repo is embedded in the ISO. It does not carry the target desktop.',
+   impact:'Core product output. Removing it removes the way Veldmuis is installed.',
+   verdict:'keep', deps:['bootstrap_packages','calamares_config','veldmuis-base','veldmuis-release','veldmuis-branding','veldmuis-displaymanager','live_plasma','live_fs_tools','live_microcode']},
+  {id:'bootstrap_packages', label:'bootstrap packages', sub:'arch-install-scripts + base', col:0, group:'Live media', kind:'bundle', tags:['installer'], size:null,
+   desc:'The two packages archiso installs into the live environment before anything else.',
+   why:'arch-install-scripts provides pacstrap and arch-chroot, which the Calamares bootstrap uses to write the target root. base gives the live environment a working Arch base. base overlaps veldmuis-base, but it must exist before any Veldmuis package can be installed.',
+   impact:'The installer cannot run pacstrap or arch-chroot without it.',
+   verdict:'keep', deps:[],
+   items:[
+     {name:'arch-install-scripts', size:0.1, why:'pacstrap + arch-chroot, used by the phased installer bootstrap.'},
+     {name:'base', size:0.0, why:'Minimal Arch base for the live environment; pulls pacman, bash and core runtime.'}
+   ]},
+  {id:'calamares', label:'calamares (vendored)', sub:'3.3.14 + 3 Veldmuis patches', col:0, group:'Installer', kind:'installer', tags:['installer'], size:9.8,
+   desc:'Veldmuis builds Calamares from upstream 3.3.14 with three local patches instead of using the Arch package.',
+   why:'Patches limit selectable filesystems, improve the users/hostname/password UX, and skip invalid vconsole keymaps. veldmuis-calamares-config depends on this package, so the ISO gets the patched build.',
+   impact:'Installer framework. Maintenance burden: the fork drifts from Arch and needs CVE tracking. Removing it means accepting the Arch package and losing the UX patches.',
+   verdict:'review', deps:['calamares_deps']},
+  {id:'calamares_config', label:'veldmuis-calamares-config', sub:'installer config + bootstrap', col:0, group:'Installer', kind:'pkg', tags:['installer'], size:4.3,
+   desc:'All Calamares settings, module configs, QML pages, branding and the phased pacstrap bootstrap.',
+   why:'Defines the install sequence: prepare mirrors/keyring, install the base closure, graphics, extras, finalize, then bootloader. Also owns the shared installer package-set definition.',
+   impact:'Without it the ISO has Calamares but no Veldmuis install flow.',
+   verdict:'keep', deps:['calamares','installer_pkg_sets','installer_tools']},
+  {id:'installer_pkg_sets', label:'installer package sets', sub:'shared selection definition', col:0, group:'Installer', kind:'pkg', tags:['installer'], size:0.0,
+   desc:'installer-package-sets.sh: one source of truth for the target closure, CPU microcode, graphics choices, extras and bootstrap phases.',
+   why:'The ISO and the target install must not drift. Every installer token maps to an array here; the bootstrap script sources the installed copy.',
+   impact:'The installer would have no package policy.',
+   verdict:'keep', deps:['veldmuis-desktop','graphics_choice','extras_choice']},
+
+  // ---------------- entry points ----------------
+  {id:'veldmuis-desktop', label:'veldmuis-desktop', sub:'top-level install target', col:1, group:'Install target', kind:'meta', tags:['default'], size:4412.6,
+   desc:'The default install target. A pure metapackage: its dependency list is the product.',
+   why:'Gives Calamares, docs and users one name for a complete desktop. Pulls common, boot, display manager, KDE, multimedia and branding. Roughly 758 packages / 4.31 GiB installed before the selected graphics set.',
+   impact:'The default install no longer has a single target.',
+   verdict:'keep', deps:['veldmuis-common','veldmuis-boot','veldmuis-displaymanager','veldmuis-desktop-kde','veldmuis-multimedia','veldmuis-branding']},
+  {id:'graphics_choice', label:'Graphics Driver page', sub:'pick exactly one of 5', col:1, group:'Installer choices', kind:'installer', tags:['installer','graphics'], size:null,
+   desc:'Calamares packagechooser with five mutually exclusive graphics selections: all open source, AMD, Intel, NVIDIA Nouveau, and NVIDIA 580xx DKMS.',
+   why:'Calamares installs exactly one selection. The open-source choices use Arch Mesa/Vulkan/VA-API packages; only the 580xx choice reaches veldmuis-extra. Nothing from the other choices is installed.',
+   impact:'Users would get a fixed graphics stack and NVIDIA 580xx would be unreachable from the installer.',
+   verdict:'keep', deps:['mesa','vulkan-intel','lib32-vulkan-intel','intel-media-driver','libva-intel-driver','vulkan-radeon','lib32-vulkan-radeon','vulkan-nouveau','lib32-vulkan-nouveau','veldmuis-nvidia-legacy']},
+  {id:'extras_choice', label:'Extras page', sub:'10 independent checkboxes', col:1, group:'Installer choices', kind:'installer', tags:['installer','optional'], size:null,
+   desc:'Calamares packagechooserq page for Steam, Lutris, Discord, qBittorrent, Syncthing, VS Code, dotfiles, muis, opencode and Codex.',
+   why:'Each app is installed directly so it can be removed independently. Steam, Lutris, Discord and qBittorrent no longer have grouped metapackages.',
+   impact:'Optional applications would have no install path except manual pacman.',
+   verdict:'keep', deps:['steam','lutris','discord','torrent_app','sync_app','dev_apps','dotfiles_app','veldmuis-muis','opencode','openai-codex']},
+
+  // ---------------- foundation ----------------
+  {id:'veldmuis-base', label:'veldmuis-base', sub:'minimal bootable base', col:1, group:'Foundation', kind:'meta', tags:['default'], size:1259.1,
+   desc:'Minimal bootable, networked Veldmuis base: kernel, firmware, initramfs, NetworkManager, sudo, filesystem tools and release files.',
+   why:'Everything else builds on it. Carries the release/keyring/mirror stack so a base install can already use the Veldmuis repositories.',
+   impact:'No bootable or networked system.',
+   verdict:'keep', deps:['base_platform','veldmuis-release']},
+  {id:'veldmuis-release', label:'veldmuis-release', sub:'os-release + pacman repo include', col:1, group:'Foundation', kind:'pkg', tags:['default','infra'], size:0.0,
+   desc:'Installs /etc/os-release, /etc/veldmuis-release and /etc/pacman.conf.d/veldmuis.conf.',
+   why:'Tells tools and pacman that this is Veldmuis and where veldmuis-core / veldmuis-extra live. /etc/os-release overrides the Arch file in /usr/lib.',
+   impact:'Veldmuis repositories disappear from pacman, so updates and package installs fail.',
+   verdict:'keep', deps:['veldmuis-keyring','veldmuis-mirrorlist','veldmuis-lsb-release','filesystem']},
+
+  // ---------------- composition ----------------
+  {id:'veldmuis-common', label:'veldmuis-common', sub:'CLI, terminal, updater', col:2, group:'Default composition', kind:'meta', tags:['default'], size:263.9,
+   desc:'Common user-facing tools: git/ssh/curl/wget/zip, editors, monitors, Noto fonts, bash-completion, Konsole and the Skemer updater.',
+   why:'The baseline a user expects after first boot. It is also the only default-path package that pulls WebKitGTK, through Skemer. Bash is the login shell set by Calamares.',
+   impact:'Default install loses its terminal, updater and everyday CLI tools.',
+   verdict:'keep', deps:['veldmuis-base','common_cli','font_stack','konsole','veldmuis-skemer']},
+  {id:'veldmuis-boot', label:'veldmuis-boot', sub:'systemd-boot policy + sync hook', col:2, group:'Default composition', kind:'meta', tags:['default'], size:0.0,
+   desc:'UEFI systemd-boot policy plus a pacman hook/helper that refreshes boot entries after kernel transactions.',
+   why:'Veldmuis is UEFI-only and uses systemd-boot. The hook keeps entries correct when linux or linux-lts is updated. Depends on systemd and efibootmgr.',
+   impact:'Kernel updates can leave stale or missing boot entries.',
+   verdict:'keep', deps:['veldmuis-base','systemd','efibootmgr']},
+  {id:'veldmuis-displaymanager', label:'veldmuis-displaymanager', sub:'Plasma Login Manager policy', col:2, group:'Default composition', kind:'pkg', tags:['default'], size:0.0,
+   desc:'Installs plasmalogin defaults and disables legacy greetd/sddm on install and upgrade.',
+   why:'Plasma Login Manager is the installed-system greeter. The same package is on the live ISO so autologin works without a second display-manager stack.',
+   impact:'No graphical login on the installed system.',
+   verdict:'keep', deps:['veldmuis-base','login_manager','veldmuis-branding']},
+  {id:'veldmuis-desktop-kde', label:'veldmuis-desktop-kde', sub:'Plasma + default KDE apps', col:2, group:'Default composition', kind:'meta', tags:['default'], size:937.1,
+   desc:'The KDE Plasma shell and the default GUI application set: Firefox, Dolphin, Ark, Kate, Gwenview, Okular, Spectacle, Filelight, Partition Manager, System Monitor and image/thumbnail codecs.',
+   why:'This is the bulk of the user-visible desktop. Firefox alone is 306 MiB; the whole edge is ~937 MiB incremental. It is the largest default branch after the base system.',
+   impact:'No desktop environment.',
+   verdict:'keep', deps:['veldmuis-base','veldmuis-branding','kde_core','kde_apps','breeze_theme','firefox']},
+  {id:'veldmuis-multimedia', label:'veldmuis-multimedia', sub:'PipeWire + media defaults', col:2, group:'Default composition', kind:'meta', tags:['default'], size:65.4,
+   desc:'PipeWire/WirePlumber/Pulse bridge, Plasma volume applet, mpv and Strawberry, plus /etc/mpv/mpv.conf.',
+   why:'Audio has to work on first boot; mpv and Strawberry are the default media players. ~65 MiB incremental.',
+   impact:'No sound stack out of the box.',
+   verdict:'keep', deps:['veldmuis-base','multimedia_stack']},
+  {id:'veldmuis-branding', label:'veldmuis-branding', sub:'theme, wallpaper, KDE defaults', col:2, group:'Default composition', kind:'pkg', tags:['default'], size:7.2,
+   desc:'Veldmuis wallpaper, color scheme, Plasma look-and-feel, splash, GTK settings, kdeglobals/kwalletrc and Breeze inheritance.',
+   why:'Owns the visual identity and defaults such as terminal=Konsole and KWallet disabled. Depends on Breeze because the theme inherits it.',
+   impact:'The desktop falls back to stock Breeze and Arch defaults.',
+   verdict:'keep', deps:['breeze_theme']},
+
+  // ---------------- updater ----------------
+  {id:'veldmuis-skemer', label:'veldmuis-skemer', sub:'default updater (WebKit GTK app)', col:2, group:'Default updater', kind:'pkg', tags:['default'], size:189.3,
+   desc:'Prebuilt signed Skemer release plus privileged helper, D-Bus/polkit service, autostart entry and the veldmuis-update alias.',
+   why:'Default GUI updater. It is a GTK3/WebKitGTK app, so it is the reason the default install ships WebKit at all: 189 MiB incremental, 17 packages.',
+   impact:'Users lose the GUI update manager; veldmuis-muis would then pull the same WebKit stack on its own.',
+   verdict:'review', deps:['updater_runtime']},
+
+  // ---------------- optional groups ----------------
+  {id:'veldmuis-sync', label:'veldmuis-sync', sub:'Syncthing integration', col:2, group:'Optional groups', kind:'pkg', tags:['optional'], size:31.2,
+   desc:'Syncthing user service, setup helper, localhost alias and a Firefox bookmark for the Syncthing UI.',
+   why:'Opt-in file sync. Firefox is already in the default KDE set, so the incremental cost is just Syncthing at ~31 MiB.',
+   impact:'Optional feature disappears; no default install is affected.',
+   verdict:'keep', deps:['sync_app','firefox','bash']},
+  {id:'veldmuis-development', label:'veldmuis-development', sub:'VS Code + GitHub CLI', col:2, group:'Optional groups', kind:'meta', tags:['optional'], size:1146.4,
+   desc:'Optional development apps: the proprietary VS Code build plus GitHub CLI.',
+   why:'Opt-in from Extras. Costs ~1.12 GiB, almost all VS Code and its Electron runtime. It is not part of the default install.',
+   impact:'Only users who selected development are affected.',
+   verdict:'keep', deps:['dev_apps']},
+  {id:'veldmuis-dotfiles', label:'veldmuis-dotfiles', sub:'chezmoi restore helper', col:2, group:'Optional groups', kind:'pkg', tags:['optional'], size:41.1,
+   desc:'Helper and desktop entry that restores dotfiles with chezmoi. Applies nothing until the user runs it.',
+   why:'Opt-in convenience; adds chezmoi only (~41 MiB). No repository is embedded.',
+   impact:'Optional feature disappears.',
+   verdict:'keep', deps:['dotfiles_app','bash','git','openssh']},
+  {id:'veldmuis-muis', label:'veldmuis-muis', sub:'optional terminal', col:2, group:'Optional groups', kind:'pkg', tags:['optional'], size:24.5,
+   desc:'Prebuilt signed muis terminal. Provides muis, muis-worker, muis-notify, muis-agent and a desktop entry.',
+   why:'Opt-in from Extras; not in any metapackage. It needs GTK3 + WebKitGTK, but Skemer already ships those, so selecting it only adds ~24.5 MiB.',
+   impact:'Optional terminal disappears; Konsole remains the default.',
+   verdict:'keep', deps:['terminal_runtime']},
+
+  // ---------------- graphics add-on ----------------
+  {id:'veldmuis-nvidia-legacy', label:'veldmuis-nvidia-legacy', sub:'580xx metapackage', col:2, group:'Graphics add-on', kind:'nvidia', tags:['nvidia','optional'], size:2377.7,
+   desc:'Metapackage for the vendored NVIDIA 580xx runtime. Installed only when the Graphics page selects nvidia-580xx-dkms.',
+   why:'Adds seven 580xx binary packages, DKMS, linux-headers and a compiler toolchain so the kernel module rebuilds on every kernel update. ~2.32 GiB across 69 packages: the largest branch in the repository by far.',
+   impact:'No 580xx support for older NVIDIA cards. Everything else is unaffected.',
+   verdict:'optional', deps:['nvidia-580xx-dkms','nvidia-580xx-utils','opencl-nvidia-580xx','lib32-nvidia-580xx-utils','lib32-opencl-nvidia-580xx','nvidia-580xx-settings','nvidia_toolchain']},
+
+  // ---------------- repo config ----------------
+  {id:'veldmuis-keyring', label:'veldmuis-keyring', sub:'pacman signing trust', col:2, group:'Repository config', kind:'infra', tags:['infra','default'], size:0.0,
+   desc:'Ships the Veldmuis public keyring, trusted and revoked lists, and populates pacman-key on install.',
+   why:'Both Veldmuis repos require signatures on packages and databases. Without this key, pacman rejects every Veldmuis package.',
+   impact:'All Veldmuis repository operations fail signature checks.',
+   verdict:'keep', deps:['pacman','gnupg']},
+  {id:'veldmuis-mirrorlist', label:'veldmuis-mirrorlist', sub:'Veldmuis mirrors + Arch refresh', col:2, group:'Repository config', kind:'infra', tags:['infra','default'], size:0.0,
+   desc:'Veldmuis mirrorlist plus reflector helper, systemd service and timer that refresh the Arch mirrorlist.',
+   why:'Points pacman at packages.veldmuislinux.org and keeps Arch mirrors ranked. Calamares enables the timer on the target.',
+   impact:'Veldmuis repositories have no mirror and Arch mirrors go stale.',
+   verdict:'keep', deps:['bash','reflector']},
+  {id:'veldmuis-lsb-release', label:'veldmuis-lsb-release', sub:'lsb_release shim', col:2, group:'Repository config', kind:'infra', tags:['infra','default'], size:0.0,
+   desc:'Small shell implementation of lsb_release; provides and conflicts with lsb-release.',
+   why:'Required by veldmuis-release and by Steam. It is its own package mostly for identity/conflict reasons.',
+   impact:'lsb_release disappears; Steam loses a dependency.',
+   verdict:'review', deps:['sh']},
+
+  // ---------------- external bundles: live ----------------
+  {id:'live_plasma', label:'live Plasma session', sub:'installer GUI', col:3, group:'Live session', kind:'bundle', tags:['installer'], size:null,
+   desc:'Minimal Plasma packages listed directly in archiso/veldmuis/packages.x86_64.',
+   why:'Gives the live user a desktop, network applet, screen settings, a terminal and fonts so Calamares can run comfortably.',
+   impact:'The live image has no usable graphical installer session.',
+   verdict:'keep', deps:[],
+   items:[
+     {name:'plasma-desktop', size:41.9, why:'Minimal Plasma shell for the live session.'},
+     {name:'plasma-nm', size:14.1, why:'Network applet; the live session needs Wi-Fi/Ethernet.'},
+     {name:'kscreen', size:3.7, why:'Screen resolution/arrangement in the live session.'},
+     {name:'konsole', size:10.4, why:'Terminal for live debugging and the installer launcher.'},
+     {name:'noto-fonts', size:106.8, why:'Readable UI fonts without pulling the full target font set.'}
+   ]},
+  {id:'live_fs_tools', label:'live filesystem tools', sub:'used by Calamares partition module', col:3, group:'Live session', kind:'bundle', tags:['installer'], size:null,
+   desc:'Packages Calamares invokes directly while partitioning and formatting the target.',
+   why:'e2fsprogs for ext4, parted for partitioning, efibootmgr for UEFI entries, mdadm for software RAID. They must exist in the live environment, not only on the target.',
+   impact:'Calamares partitioning/formatting fails.',
+   verdict:'keep', deps:[],
+   items:[
+     {name:'e2fsprogs', size:5.3, why:'mkfs/fsck for ext4; also used by the base install.'},
+     {name:'efibootmgr', size:0.1, why:'Writes the UEFI boot entry during installation.'},
+     {name:'mdadm', size:1.0, why:'Software RAID support in the partition module.'},
+     {name:'parted', size:2.7, why:'Partition table creation and inspection.'}
+   ]},
+  {id:'live_microcode', label:'live microcode + archiso', sub:'boot the live environment', col:3, group:'Live session', kind:'bundle', tags:['installer'], size:null,
+   desc:'CPU microcode and the archiso initramfs hook.',
+   why:'Both vendor microcodes are present because the ISO target hardware is unknown; mkinitcpio-archiso builds the live initramfs.',
+   impact:'The live image may not boot correctly on some CPUs.',
+   verdict:'keep', deps:[],
+   items:[
+     {name:'amd-ucode', size:0.6, why:'AMD CPU microcode for the live environment.'},
+     {name:'intel-ucode', size:34.3, why:'Intel CPU microcode for the live environment.'},
+     {name:'mkinitcpio-archiso', size:0.0, why:'archiso initramfs hooks.'}
+   ]},
+
+  // ---------------- external bundles: installer ----------------
+  {id:'calamares_deps', label:'Calamares dependencies', sub:'runtime + build-only', col:3, group:'Installer runtime', kind:'bundle', tags:['installer'], size:null,
+   desc:'The Qt/KDE libraries Calamares links at runtime, plus build-only packages from its makedepends.',
+   why:'Calamares is a Qt 6 / KDE Frameworks application. The vendored build also needs boost, cmake, extra-cmake-modules, kpmcore and python at build time; those are not installed on the live system.',
+   impact:'Calamares does not start.',
+   verdict:'keep', deps:[],
+   items:[
+     {name:'qt6-declarative', size:136.2, why:'QML runtime for the Calamares UI.'},
+     {name:'boost-libs', size:51.1, why:'C++ runtime libraries used by Calamares.'},
+     {name:'qt6-tools', size:22.5, why:'Qt tooling runtime.'},
+     {name:'qt6-translations', size:16.1, why:'Installer translations.'},
+     {name:'kirigami', size:7.1, why:'KDE QML components.'},
+     {name:'kpmcore', size:4.7, why:'Partition-management backend.'},
+     {name:'hwinfo', size:3.9, why:'Hardware probing.'},
+     {name:'kcoreaddons', size:3.2, why:'KDE core helpers.'},
+     {name:'qt6-svg', size:1.0, why:'SVG rendering in the installer UI.'},
+     {name:'yaml-cpp', size:0.5, why:'YAML config parsing.'},
+     {name:'libpwquality', size:0.4, why:'Password quality checks.'},
+     {name:'polkit-qt6', size:0.4, why:'PolicyKit Qt bindings.'},
+     {name:'kglobalaccel', size:0.3, why:'KDE global shortcuts support.'},
+     {name:'kdbusaddons', size:0.2, why:'KDE D-Bus helpers.'},
+     {name:'kcrash', size:0.1, why:'Crash reporting hooks.'},
+     {name:'boost', size:151.2, build:true, why:'Build-only: C++ headers for compiling Calamares.'},
+     {name:'cmake', size:105.9, build:true, why:'Build-only: build system.'},
+     {name:'python', size:74.0, build:true, why:'Build-only: Calamares build scripts/tests.'},
+     {name:'extra-cmake-modules', size:2.2, build:true, why:'Build-only: KDE CMake modules.'}
+   ]},
+
+  {id:'installer_tools', label:'installer tools', sub:'config package dependencies', col:4, group:'Installer runtime', kind:'bundle', tags:['installer'], size:null,
+   desc:'Direct dependencies of veldmuis-calamares-config beyond Calamares itself.',
+   why:'arch-install-scripts and bash run the phased bootstrap; gnupg initializes keyrings; reflector ranks Arch mirrors before the target install. All must exist in the live environment.',
+   impact:'The installer bootstrap cannot prepare mirrors, keyrings or the target root.',
+   verdict:'keep', deps:[],
+   items:[
+     {name:'arch-install-scripts', size:0.1, why:'pacstrap and arch-chroot, invoked by the bootstrap.'},
+     {name:'bash', size:9.6, why:'Shell for the bootstrap script and installer jobs.'},
+     {name:'gnupg', size:10.4, why:'GPG operations for pacman keyring setup.'},
+     {name:'reflector', size:0.2, why:'Ranks Arch mirrors for the target install.'}
+   ]},
+
+  // ---------------- external bundles: base ----------------
+  {id:'base_platform', label:'base platform', sub:'kernel, firmware, network, filesystems', col:3, group:'Base system', kind:'bundle', tags:['default'], size:null,
+   desc:'The Arch packages that make veldmuis-base a bootable, networked, installable system.',
+   why:'Kernel + firmware + initramfs to boot, NetworkManager to get online, sudo for administration, and ext4/btrfs/xfs tools because Calamares allows those three root filesystems.',
+   impact:'No bootable or networked system.',
+   verdict:'keep', deps:['linux_firmware'],
+   items:[
+     {name:'base', size:0.0, why:'Minimal Arch base metapackage; pulls pacman, bash and core runtime.'},
+     {name:'linux', size:151.6, why:'Default kernel and modules.'},
+     {name:'linux-firmware', size:432.6, why:'Firmware meta-package; split firmware packages add up to ~433 MiB.'},
+     {name:'mkinitcpio', size:0.2, why:'Builds the initramfs.'},
+     {name:'networkmanager', size:18.1, why:'Network management; enabled by Calamares.'},
+     {name:'sudo', size:7.9, why:'Privilege escalation; wheel group configured as sudoers.'},
+     {name:'btrfs-progs', size:6.8, why:'Btrfs support, one of the allowed root filesystems.'},
+     {name:'xfsprogs', size:4.6, why:'XFS support, one of the allowed root filesystems.'},
+     {name:'dosfstools', size:0.4, why:'FAT tools for the EFI system partition.'},
+     {name:'systemd', size:40.6, why:'Init and service manager; also required by veldmuis-boot.'},
+     {name:'efibootmgr', size:0.1, why:'UEFI boot entry management.'},
+     {name:'filesystem', size:0.0, why:'Base filesystem layout, required by veldmuis-release.'}
+   ]},
+  {id:'login_manager', label:'Plasma Login Manager', sub:'greeter + polkit', col:3, group:'Base system', kind:'bundle', tags:['default'], size:null,
+   desc:'The greeter stack installed by veldmuis-displaymanager.',
+   why:'Plasma Login Manager provides the graphical login and autologin on the live ISO. polkit is the authorization service used by the greeter and the updater.',
+   impact:'No graphical login.',
+   verdict:'keep', deps:[],
+   items:[
+     {name:'plasma-login-manager', size:1.8, why:'Plasma greeter; service enabled by Calamares and veldmuis-displaymanager.'},
+     {name:'polkit', size:2.0, why:'System-wide privilege authorization for the greeter and updater helper.'}
+   ]},
+
+  // ---------------- external bundles: desktop ----------------
+  {id:'kde_core', label:'KDE Plasma core', sub:'shell, settings, devices, power', col:3, group:'KDE desktop', kind:'bundle', tags:['default'], size:null,
+   desc:'Plasma desktop/workspace and the KDE integration packages named by veldmuis-desktop-kde.',
+   why:'Provides the desktop shell, settings app, screen management, lock screen, portal backend, network applet, Bluetooth integration, GTK config sync and power management.',
+   impact:'No Plasma desktop.',
+   verdict:'keep', deps:[],
+   items:[
+     {name:'plasma-workspace', size:57.7, why:'Plasma workspace shell and core services.'},
+     {name:'plasma-desktop', size:41.9, why:'Desktop containment, panels and applets.'},
+     {name:'plasma-nm', size:14.1, why:'Network management applet.'},
+     {name:'powerdevil', size:6.7, why:'Power profiles and battery handling.'},
+     {name:'kscreen', size:3.7, why:'Display configuration.'},
+     {name:'xdg-desktop-portal-kde', size:3.1, why:'Portal backend for sandboxed apps and file pickers.'},
+     {name:'bluez-utils', size:3.8, why:'bluetoothctl and debugging tools. Not required by the Plasma applet itself.'},
+     {name:'bluedevil', size:2.7, why:'KDE Bluetooth applet/integration.'},
+     {name:'bluez', size:1.8, why:'Bluetooth daemon. Also pulled transitively by Plasma/Bluedevil.'},
+     {name:'kscreenlocker', size:1.2, why:'Lock screen; autolock configured by branding.'},
+     {name:'kwayland', size:1.2, why:'Wayland client/server library. Already required by kwin and plasma-workspace, so this explicit edge is redundant.'},
+     {name:'systemsettings', size:1.2, why:'KDE System Settings application.'},
+     {name:'kde-gtk-config', size:0.3, why:'Syncs KDE colors/fonts to GTK apps.'},
+     {name:'power-profiles-daemon', size:0.1, why:'Exposes performance/balanced/power-saver profiles over D-Bus.'},
+     {name:'ksshaskpass', size:0.1, why:'ssh-add askpass helper, despite KWallet being disabled by default.'}
+   ]},
+  {id:'kde_apps', label:'default KDE apps', sub:'browser, files, media, utilities', col:3, group:'KDE desktop', kind:'bundle', tags:['default'], size:null,
+   desc:'The GUI applications and image/thumbnail plugins installed by veldmuis-desktop-kde.',
+   why:'Covers everyday desktop use: browsing, file management, archives, editing, images, PDFs, screenshots, disk usage, partitions and system monitoring.',
+   impact:'The desktop is a shell with no applications.',
+   verdict:'review', deps:['firefox'],
+   items:[
+     {name:'firefox', size:306.5, why:'Default web browser; largest single application in the default install.'},
+     {name:'kate', size:36.1, why:'Text editor.'},
+     {name:'okular', size:19.6, why:'Document/PDF viewer.'},
+     {name:'dolphin', size:16.3, why:'File manager.'},
+     {name:'openjpeg2', size:13.4, why:'JPEG 2000 image codec.'},
+     {name:'gwenview', size:11.6, why:'Image viewer.'},
+     {name:'udisks2', size:8.1, why:'Disk/storage access for Dolphin and Partition Manager.'},
+     {name:'kio-extras', size:7.4, why:'Extra KIO protocols and thumbnail support.'},
+     {name:'partitionmanager', size:7.0, why:'Disk/partition GUI.'},
+     {name:'mpv', size:7.1, why:'Also in multimedia; video playback and thumbnails.'},
+     {name:'libjxl', size:6.9, why:'JPEG XL image support.'},
+     {name:'spectacle', size:6.7, why:'Screenshot tool.'},
+     {name:'ark', size:5.2, why:'Archive manager.'},
+     {name:'openexr', size:4.9, why:'EXR image support.'},
+     {name:'kimageformats', size:3.2, why:'Extra Qt image format plugins.'},
+     {name:'kcalc', size:3.0, why:'Calculator.'},
+     {name:'plasma-systemmonitor', size:3.0, why:'System resource monitor.'},
+     {name:'libraw', size:2.9, why:'Camera RAW image support.'},
+     {name:'libheif', size:2.8, why:'HEIF/AVIF decoding.'},
+     {name:'filelight', size:1.5, why:'Disk usage visualizer.'},
+     {name:'libavif', size:0.9, why:'AVIF image support.'},
+     {name:'jxrlib', size:1.0, why:'JPEG XR image support.'},
+     {name:'qt6-imageformats', size:0.3, why:'TIFF/MNG/TGA/WBMP Qt plugins.'},
+     {name:'kdegraphics-thumbnailers', size:0.2, why:'Thumbnails for graphics formats.'},
+     {name:'ffmpegthumbs', size:0.1, why:'Video thumbnails via FFmpeg.'}
+   ]},
+  {id:'breeze_theme', label:'Breeze theme', sub:'required by branding + KDE', col:3, group:'KDE desktop', kind:'bundle', tags:['default'], size:null,
+   desc:'Breeze icon/Plasma style and its GTK counterpart.',
+   why:'Veldmuis branding inherits Breeze, and Plasma uses it for icons and widgets. Both veldmuis-branding and veldmuis-desktop-kde list it, so the second edge is redundant.',
+   impact:'Icons and widget style fall back or disappear.',
+   verdict:'keep', deps:[],
+   items:[
+     {name:'breeze', size:38.8, why:'Breeze icons, Plasma style and window decorations.'},
+     {name:'breeze-gtk', size:1.2, why:'Breeze widget theme for GTK apps.'}
+   ]},
+
+  // ---------------- external bundles: common ----------------
+  {id:'common_cli', label:'common CLI tools', sub:'git, ssh, archives, monitors', col:3, group:'Common tools', kind:'bundle', tags:['default'], size:null,
+   desc:'The everyday command-line tools installed by veldmuis-common.',
+   why:'A desktop user still needs git/ssh, download and archive tools, a small editor and process monitors. fuse2 is kept for AppImages that still link libfuse.so.2.',
+   impact:'The default install loses basic terminal tooling.',
+   verdict:'keep', deps:[],
+   items:[
+     {name:'git', size:33.5, why:'Version control; also used by dotfiles and dev workflows.'},
+     {name:'openssh', size:6.8, why:'SSH client/server tools.'},
+     {name:'wget', size:5.7, why:'HTTP/FTP download tool.'},
+     {name:'nano', size:2.8, why:'Simple terminal editor.'},
+     {name:'curl', size:2.3, why:'HTTP client used by scripts and tooling.'},
+     {name:'btop', size:1.7, why:'Resource monitor.'},
+     {name:'bash-completion', size:1.0, why:'Shell completion for bash.'},
+     {name:'zip', size:0.6, why:'ZIP creation.'},
+     {name:'fuse2', size:0.4, why:'Legacy libfuse.so.2 for AppImages.'},
+     {name:'htop', size:0.4, why:'Process viewer.'},
+     {name:'unzip', size:0.3, why:'ZIP extraction.'}
+   ]},
+  {id:'font_stack', label:'default fonts', sub:'Noto + emoji', col:3, group:'Common tools', kind:'bundle', tags:['default'], size:null,
+   desc:'The font packages installed by veldmuis-common, plus noto-fonts from the live list.',
+   why:'Noto covers Latin/UI text and emoji. The separate Japanese font package was dropped, so CJK text relies on the remaining Noto coverage. Fonts are large, but they are shared with Plasma and the live session.',
+   impact:'Missing glyphs and emoji; Japanese coverage is now a manual install.',
+   verdict:'keep', deps:['noto_fonts'],
+   items:[
+     {name:'noto-fonts', size:106.8, why:'Broad UI/document font coverage.'},
+     {name:'noto-fonts-emoji', size:10.2, why:'Color emoji.'}
+   ]},
+
+  // ---------------- external bundles: multimedia ----------------
+  {id:'multimedia_stack', label:'PipeWire stack', sub:'audio + players', col:3, group:'Multimedia', kind:'bundle', tags:['default'], size:null,
+   desc:'Audio server, session manager, Pulse compatibility, Plasma volume applet and the two default players.',
+   why:'PipeWire is the modern Arch audio stack; Plasma PA is the volume applet; mpv and Strawberry are the default video/music players.',
+   impact:'No audio or default media playback.',
+   verdict:'keep', deps:[],
+   items:[
+     {name:'strawberry', size:14.3, why:'Default music player.'},
+     {name:'mpv', size:7.1, why:'Default video player; also used for thumbnails.'},
+     {name:'plasma-pa', size:2.5, why:'Plasma audio volume applet.'},
+     {name:'pipewire', size:1.3, why:'Audio/video router.'},
+     {name:'wireplumber', size:1.3, why:'PipeWire session/policy manager.'},
+     {name:'pipewire-pulse', size:0.6, why:'PulseAudio compatibility layer.'}
+   ]},
+
+  // ---------------- external bundles: runtime ----------------
+  {id:'updater_runtime', label:'Skemer runtime', sub:'GTK3 + WebKitGTK', col:3, group:'Terminal + updater', kind:'bundle', tags:['default'], size:null,
+   desc:'The GUI toolkit and privilege stack behind veldmuis-skemer.',
+   why:'Skemer is a GTK3/WebKitGTK application. This edge is why WebKitGTK, gst-plugins-bad and libayatana-appindicator are in the default install. libalpm is pinned so the prebuilt binary matches pacman ABI.',
+   impact:'Skemer cannot start.',
+   verdict:'review', deps:['webkit'],
+   items:[
+     {name:'webkit2gtk-4.1', size:137.1, why:'Web content engine for the Skemer UI; largest single runtime dependency.'},
+     {name:'gtk3', size:53.2, why:'GTK3 toolkit.'},
+     {name:'pacman', size:5.0, why:'Package database and libalpm ABI.'},
+     {name:'libsoup3', size:2.1, why:'HTTP library for WebKitGTK.'},
+     {name:'polkit', size:2.0, why:'Authorization for the privileged helper.'},
+     {name:'dbus', size:1.0, why:'D-Bus service activation.'},
+     {name:'libayatana-appindicator', size:0.4, why:'Tray indicator.'},
+     {name:'flatpak', size:8.1, opt:true, why:'Optional: Flatpak system/user update support. Not pulled by the Skemer package.'}
+   ]},
+  {id:'terminal_runtime', label:'muis runtime', sub:'shared GTK3 + WebKitGTK', col:3, group:'Terminal + updater', kind:'bundle', tags:['optional'], size:null,
+   desc:'The GTK3/WebKit stack used by the optional muis terminal.',
+   why:'muis depends on gtk3, libsoup3 and webkit2gtk-4.1. All three are already present because of Skemer, so muis itself only adds ~24.5 MiB on a default install.',
+   impact:'muis cannot run.',
+   verdict:'keep', deps:['webkit'],
+   items:[
+     {name:'webkit2gtk-4.1', size:137.1, why:'Shared with Skemer; not an extra cost when Skemer is installed.'},
+     {name:'gtk3', size:53.2, why:'Shared with Skemer.'},
+     {name:'libsoup3', size:2.1, why:'Shared with Skemer.'}
+   ]},
+
+  // ---------------- graphics ----------------
+  {id:'bash', label:'bash', sub:'shell', col:3, group:'Repo tools', kind:'leaf', tags:['infra'], size:9.6,
+   desc:'Bash shell.', why:'Used by Veldmuis scripts and required by veldmuis-mirrorlist, veldmuis-sync and veldmuis-dotfiles.', impact:'Scripts lose their shell.', verdict:'keep', deps:[]},
+  {id:'pacman', label:'pacman', sub:'package manager', col:3, group:'Repo tools', kind:'leaf', tags:['infra'], size:5.0,
+   desc:'Arch package manager and libalpm.', why:'Required by veldmuis-keyring and used directly by Skemer.', impact:'No package management.', verdict:'keep', deps:[]},
+  {id:'gnupg', label:'gnupg', sub:'keyring tooling', col:3, group:'Repo tools', kind:'leaf', tags:['infra'], size:10.4,
+   desc:'GNU Privacy Guard.', why:'Required by veldmuis-keyring and the installer keyring setup.', impact:'Keyring operations fail.', verdict:'keep', deps:[]},
+  {id:'reflector', label:'reflector', sub:'mirror ranking', col:3, group:'Repo tools', kind:'leaf', tags:['infra'], size:0.2,
+   desc:'Arch mirror ranking tool.', why:'Required by veldmuis-mirrorlist and the installer.', impact:'Mirrors are not ranked or refreshed.', verdict:'keep', deps:[]},
+  {id:'sh', label:'sh', sub:'POSIX shell', col:3, group:'Repo tools', kind:'leaf', tags:['infra'], size:0.1,
+   desc:'POSIX shell.', why:'Required by veldmuis-lsb-release.', impact:'lsb_release cannot run.', verdict:'keep', deps:[]},
+  {id:'filesystem', label:'filesystem', sub:'base filesystem layout', col:3, group:'Repo tools', kind:'leaf', tags:['infra'], size:0.0,
+   desc:'Arch base filesystem layout.', why:'Required by veldmuis-release.', impact:'Release files have no base layout.', verdict:'keep', deps:[]},
+  {id:'systemd', label:'systemd', sub:'init and services', col:3, group:'Repo tools', kind:'leaf', tags:['infra'], size:40.6,
+   desc:'System and service manager.', why:'Required by veldmuis-boot.', impact:'No init or service management.', verdict:'keep', deps:[]},
+  {id:'efibootmgr', label:'efibootmgr', sub:'UEFI boot entries', col:3, group:'Repo tools', kind:'leaf', tags:['infra'], size:0.1,
+   desc:'UEFI boot entry manager.', why:'Required by veldmuis-boot and used by the installer.', impact:'UEFI entries are not managed.', verdict:'keep', deps:[]},
+  {id:'git', label:'git', sub:'version control', col:3, group:'Repo tools', kind:'leaf', tags:['infra'], size:33.5,
+   desc:'Git version control.', why:'Installed by veldmuis-common and required by veldmuis-dotfiles.', impact:'No git and dotfiles helper cannot run.', verdict:'keep', deps:[]},
+  {id:'openssh', label:'openssh', sub:'SSH client', col:3, group:'Repo tools', kind:'leaf', tags:['infra'], size:6.8,
+   desc:'OpenSSH client and tools.', why:'Installed by veldmuis-common and required by veldmuis-dotfiles.', impact:'No SSH tooling.', verdict:'keep', deps:[]},
+
+  {id:'mesa', label:'mesa', sub:'OpenGL/Vulkan base', col:3, group:'Graphics packages', kind:'pkg', tags:['graphics'], size:54.6,
+   desc:'Open-source OpenGL and Vulkan userspace drivers.', why:'Installed by every open-source graphics choice.', impact:'No open-source GPU acceleration.', verdict:'keep', deps:[]},
+  {id:'vulkan-intel', label:'vulkan-intel', sub:'Intel Vulkan (64-bit)', col:3, group:'Graphics packages', kind:'pkg', tags:['graphics'], size:43.7,
+   desc:'Intel Vulkan driver, 64-bit.', why:'Installed by the all and Intel onboard choices.', impact:'No 64-bit Intel Vulkan.', verdict:'keep', deps:[]},
+  {id:'lib32-vulkan-intel', label:'lib32-vulkan-intel', sub:'Intel Vulkan (32-bit)', col:3, group:'Graphics packages', kind:'pkg', tags:['graphics'], size:43.3,
+   desc:'Intel Vulkan driver, 32-bit.', why:'Installed by the all and Intel onboard choices for Steam/Wine.', impact:'No 32-bit Intel Vulkan.', verdict:'keep', deps:[]},
+  {id:'intel-media-driver', label:'intel-media-driver', sub:'Intel VA-API', col:3, group:'Graphics packages', kind:'pkg', tags:['graphics'], size:41.5,
+   desc:'Intel VA-API media driver for Broadwell and newer.', why:'Installed by the all and Intel onboard choices.', impact:'No Intel hardware video decode.', verdict:'keep', deps:[]},
+  {id:'libva-intel-driver', label:'libva-intel-driver', sub:'Intel VA-API (older)', col:3, group:'Graphics packages', kind:'pkg', tags:['graphics'], size:7.8,
+   desc:'Intel VA-API driver for older G45/HD graphics.', why:'Installed by the all and Intel onboard choices.', impact:'No VA-API on older Intel graphics.', verdict:'keep', deps:[]},
+  {id:'vulkan-radeon', label:'vulkan-radeon', sub:'AMD Vulkan (64-bit)', col:4, group:'Graphics packages', kind:'pkg', tags:['graphics'], size:17.6,
+   desc:'AMD RADV Vulkan driver, 64-bit.', why:'Installed by the all and AMD choices.', impact:'No 64-bit AMD Vulkan.', verdict:'keep', deps:[]},
+  {id:'lib32-vulkan-radeon', label:'lib32-vulkan-radeon', sub:'AMD Vulkan (32-bit)', col:4, group:'Graphics packages', kind:'pkg', tags:['graphics'], size:17.6,
+   desc:'AMD RADV Vulkan driver, 32-bit.', why:'Installed by the all and AMD choices for Steam/Wine.', impact:'No 32-bit AMD Vulkan.', verdict:'keep', deps:[]},
+  {id:'vulkan-nouveau', label:'vulkan-nouveau', sub:'Nouveau Vulkan (64-bit)', col:4, group:'Graphics packages', kind:'pkg', tags:['graphics'], size:15.3,
+   desc:'Nouveau Vulkan driver, 64-bit.', why:'Installed by the all and NVIDIA Nouveau choices.', impact:'No 64-bit Nouveau Vulkan.', verdict:'keep', deps:[]},
+  {id:'lib32-vulkan-nouveau', label:'lib32-vulkan-nouveau', sub:'Nouveau Vulkan (32-bit)', col:4, group:'Graphics packages', kind:'pkg', tags:['graphics'], size:15.3,
+   desc:'Nouveau Vulkan driver, 32-bit.', why:'Installed by the all and NVIDIA Nouveau choices.', impact:'No 32-bit Nouveau Vulkan.', verdict:'keep', deps:[]},
+
+  {id:'gfx_all', label:'All open-source', sub:'broad default', col:3, group:'Graphics choices', kind:'bundle', tags:['graphics'], size:null,
+   desc:'The default broad selection: Mesa plus AMD, Intel and Nouveau drivers.',
+   why:'Installs every open-source vendor driver so unknown laptops, desktops and VMs work. This is the Calamares default.',
+   impact:'No GPU acceleration or video decode out of the box.',
+   verdict:'keep', deps:[],
+   items:[
+     {name:'mesa', size:54.6, why:'Open-source OpenGL/Vulkan base; in every choice.'},
+     {name:'vulkan-intel', size:43.7, why:'Intel Vulkan (64-bit).'},
+     {name:'lib32-vulkan-intel', size:43.3, why:'Intel Vulkan (32-bit), for Steam/Wine.'},
+     {name:'intel-media-driver', size:41.5, why:'Intel VA-API decode on Broadwell+.'},
+     {name:'vulkan-radeon', size:17.6, why:'AMD Vulkan (64-bit).'},
+     {name:'lib32-vulkan-radeon', size:17.6, why:'AMD Vulkan (32-bit).'},
+     {name:'vulkan-nouveau', size:15.3, why:'Nouveau Vulkan (64-bit).'},
+     {name:'lib32-vulkan-nouveau', size:15.3, why:'Nouveau Vulkan (32-bit).'},
+     {name:'libva-intel-driver', size:7.8, why:'Intel VA-API for older G45/HD graphics.'}
+   ]},
+  {id:'gfx_amd', label:'AMD open-source', sub:'Mesa + RADV', col:3, group:'Graphics choices', kind:'bundle', tags:['graphics'], size:null,
+   desc:'AMD/ATI open-source graphics: Mesa plus RADV Vulkan.',
+   why:'Use this on AMD GPUs when you do not need Intel or Nouveau drivers. Installs only the 64-bit and 32-bit RADV stack.',
+   impact:'No AMD GPU acceleration or Vulkan.',
+   verdict:'keep', deps:[],
+   items:[
+     {name:'mesa', size:54.6, why:'Open-source OpenGL/Vulkan base.'},
+     {name:'vulkan-radeon', size:17.6, why:'AMD Vulkan (64-bit).'},
+     {name:'lib32-vulkan-radeon', size:17.6, why:'AMD Vulkan (32-bit), for Steam/Wine.'}
+   ]},
+  {id:'gfx_intel', label:'Intel onboard', sub:'Mesa + Intel Vulkan/VA-API', col:3, group:'Graphics choices', kind:'bundle', tags:['graphics'], size:null,
+   desc:'Intel onboard graphics: Mesa, Intel Vulkan and VA-API decode.',
+   why:'This is the Acer-laptop-on-Intel-onboard case. Installs only Intel drivers, with no AMD or NVIDIA packages.',
+   impact:'No Intel GPU acceleration or hardware video decode.',
+   verdict:'keep', deps:[],
+   items:[
+     {name:'mesa', size:54.6, why:'Open-source OpenGL/Vulkan base.'},
+     {name:'vulkan-intel', size:43.7, why:'Intel Vulkan (64-bit).'},
+     {name:'lib32-vulkan-intel', size:43.3, why:'Intel Vulkan (32-bit), for Steam/Wine.'},
+     {name:'intel-media-driver', size:41.5, why:'Intel VA-API decode on Broadwell+.'},
+     {name:'libva-intel-driver', size:7.8, why:'Intel VA-API for older G45/HD graphics.'}
+   ]},
+  {id:'gfx_nvidia_oss', label:'NVIDIA Nouveau', sub:'open-source NVIDIA', col:3, group:'Graphics choices', kind:'bundle', tags:['graphics'], size:null,
+   desc:'NVIDIA open-source Nouveau stack: Mesa plus Nouveau Vulkan.',
+   why:'For newer NVIDIA cards when you do not want the 580xx DKMS driver. It avoids the proprietary driver and the DKMS toolchain, but 3D performance is limited.',
+   impact:'No NVIDIA acceleration beyond Nouveau.',
+   verdict:'keep', deps:[],
+   items:[
+     {name:'mesa', size:54.6, why:'Open-source OpenGL/Vulkan base.'},
+     {name:'vulkan-nouveau', size:15.3, why:'Nouveau Vulkan (64-bit).'},
+     {name:'lib32-vulkan-nouveau', size:15.3, why:'Nouveau Vulkan (32-bit).'}
+   ]},
+  {id:'nvidia_pkgset', label:'NVIDIA 580xx package set', sub:'3 recipes → 7 binaries', col:3, group:'Graphics choices', kind:'nvidia', tags:['nvidia'], size:null,
+   desc:'The vendored NVIDIA 580xx recipes in packages/nvidia-580xx-src and the seven binary packages they produce.',
+   why:'Veldmuis builds these from upstream 580.196.07 because newer drivers dropped older cards. The set covers 64-bit driver, DKMS module sources, OpenCL, 32-bit driver/OpenCL, nvidia-settings and libXNVCtrl.',
+   impact:'The 580xx installer choice has nothing to install.',
+   verdict:'optional', deps:['nvidia_driver','nvidia_dkms','nvidia_toolchain','nvidia_deps'],
+   items:[
+     {name:'nvidia-580xx-utils', size:903.4, why:'64-bit driver libraries, firmware, Vulkan/OpenGL/VDPAU/CUDA, nvidia-smi and tools.'},
+     {name:'lib32-nvidia-580xx-utils', size:277.0, why:'32-bit driver libraries for Steam/Wine.'},
+     {name:'nvidia-580xx-dkms', size:118.0, why:'Kernel module sources; rebuilt by DKMS on every kernel update.'},
+     {name:'opencl-nvidia-580xx', size:85.7, why:'64-bit OpenCL driver.'},
+     {name:'lib32-opencl-nvidia-580xx', size:22.0, why:'32-bit OpenCL driver.'},
+     {name:'nvidia-580xx-settings', size:1.6, why:'nvidia-settings GUI.'},
+     {name:'libxnvctrl-580xx', size:0.4, why:'NV-CONTROL X extension library.'}
+   ]},
+  {id:'nvidia-580xx-utils', label:'nvidia-580xx-utils', sub:'64-bit driver', col:3, group:'NVIDIA binaries', kind:'nvidia', tags:['nvidia'], size:903.4,
+   desc:'64-bit NVIDIA 580xx driver libraries, firmware, CUDA, Vulkan, VDPAU and tools.',
+   why:'Built by the nvidia-580xx-utils recipe. This is the main driver package and the largest single binary in the branch.',
+   impact:'No 64-bit 580xx driver.',
+   verdict:'optional', deps:['nvidia_deps']},
+  {id:'lib32-nvidia-580xx-utils', label:'lib32-nvidia-580xx-utils', sub:'32-bit driver', col:4, group:'NVIDIA binaries', kind:'nvidia', tags:['nvidia'], size:277.0,
+   desc:'32-bit NVIDIA 580xx driver libraries for Steam and Wine.',
+   why:'Built by the lib32-nvidia-580xx-utils recipe. Only useful when 32-bit games or applications need the driver.',
+   impact:'No 32-bit 580xx driver.',
+   verdict:'optional', deps:['nvidia_deps']},
+  {id:'nvidia-580xx-dkms', label:'nvidia-580xx-dkms', sub:'kernel module sources', col:4, group:'NVIDIA binaries', kind:'nvidia', tags:['nvidia'], size:118.0,
+   desc:'DKMS kernel module sources for the 580xx driver.',
+   why:'Built by the nvidia-580xx-utils recipe. Rebuilt on every kernel update, which is why the headers and compiler toolchain stay installed.',
+   impact:'No kernel module after a kernel update.',
+   verdict:'optional', deps:['nvidia-580xx-utils','nvidia_toolchain']},
+  {id:'opencl-nvidia-580xx', label:'opencl-nvidia-580xx', sub:'64-bit OpenCL', col:4, group:'NVIDIA binaries', kind:'nvidia', tags:['nvidia'], size:85.7,
+   desc:'64-bit OpenCL driver for 580xx.',
+   why:'Built by the nvidia-580xx-utils recipe. Optional for compute workloads; it is part of the metapackage runtime set.',
+   impact:'No 64-bit OpenCL support.',
+   verdict:'optional', deps:['nvidia_deps']},
+  {id:'lib32-opencl-nvidia-580xx', label:'lib32-opencl-nvidia-580xx', sub:'32-bit OpenCL', col:4, group:'NVIDIA binaries', kind:'nvidia', tags:['nvidia'], size:22.0,
+   desc:'32-bit OpenCL driver for 580xx.',
+   why:'Built by the lib32-nvidia-580xx-utils recipe. Needed only by 32-bit compute applications.',
+   impact:'No 32-bit OpenCL support.',
+   verdict:'optional', deps:['nvidia_deps']},
+  {id:'nvidia-580xx-settings', label:'nvidia-580xx-settings', sub:'settings GUI', col:4, group:'NVIDIA binaries', kind:'nvidia', tags:['nvidia'], size:1.6,
+   desc:'nvidia-settings GUI for the 580xx driver.',
+   why:'Built by the nvidia-580xx-settings recipe. Depends on libxnvctrl and the driver.',
+   impact:'No graphical NVIDIA settings tool.',
+   verdict:'optional', deps:['libxnvctrl-580xx','nvidia_deps']},
+  {id:'libxnvctrl-580xx', label:'libxnvctrl-580xx', sub:'NV-CONTROL library', col:5, group:'NVIDIA binaries', kind:'nvidia', tags:['nvidia'], size:0.4,
+   desc:'NV-CONTROL X extension library for 580xx.',
+   why:'Built by the nvidia-580xx-settings recipe. Used by nvidia-settings and tools that read NV-CONTROL.',
+   impact:'nvidia-settings cannot query the driver.',
+   verdict:'optional', deps:['nvidia_deps']},
+
+  {id:'nvidia_toolchain', label:'DKMS build toolchain', sub:'installed permanently', col:3, group:'Graphics choices', kind:'nvidia', tags:['nvidia'], size:null,
+   desc:'The compiler/header packages that keep the 580xx kernel module rebuilding.',
+   why:'DKMS needs kernel headers, make, gcc, patch, pahole and guile. These stay installed so a kernel update can rebuild the module without asking the user to install a toolchain first. This is roughly 700 MiB of the 2.32 GiB branch.',
+   impact:'The DKMS module cannot rebuild after a kernel update.',
+   verdict:'optional', deps:['linux_headers'],
+   items:[
+     {name:'linux-headers', size:326.8, why:'Headers for the default kernel; required by DKMS.'},
+     {name:'gcc', size:220.9, why:'Compiler used by DKMS.'},
+     {name:'lib32-llvm-libs', size:169.7, why:'32-bit LLVM runtime pulled in by the 32-bit Mesa/driver stack.'},
+     {name:'guile', size:55.5, why:'Pulled in by make/gdb dependency chain.'},
+     {name:'make', size:1.7, why:'Builds the module.'},
+     {name:'pahole', size:1.0, why:'BTF generation for kernel headers.'},
+     {name:'patch', size:0.2, why:'Applies module patches.'},
+     {name:'dkms', size:0.2, why:'Dynamic Kernel Module System.'},
+     {name:'linux-lts', size:156.1, why:'Optional recovery kernel; optdepends, not pulled by default.'}
+   ]},
+
+  {id:'nvidia_deps', label:'NVIDIA recipe deps', sub:'EGL / Vulkan / 32-bit helpers', col:3, group:'Graphics choices', kind:'nvidia', tags:['nvidia'], size:null,
+   desc:'The non-driver runtime and build dependencies named by the three vendored NVIDIA recipes.',
+   why:'egl-wayland/egl-gbm/egl-x11 and libglvnd route EGL and Vulkan to the NVIDIA driver; vulkan-headers and the 32-bit libraries support the 32-bit driver build. Most are small, but lib32-gcc-libs and vulkan-headers are not.',
+   impact:'The driver packages do not build or their EGL/Vulkan paths do not work.',
+   verdict:'optional', deps:[],
+   items:[
+     {name:'lib32-gcc-libs', size:45.0, why:'32-bit C++ runtime for the 32-bit driver.'},
+     {name:'vulkan-headers', size:41.1, why:'Vulkan headers used when building the driver.'},
+     {name:'libglvnd', size:3.3, why:'Vendor-neutral GL dispatch.'},
+     {name:'lib32-libglvnd', size:1.3, why:'32-bit GL dispatch.'},
+     {name:'libvdpau', size:0.3, why:'VDPAU video decode library.'},
+     {name:'libxext', size:0.3, why:'X11 extension library used by nvidia-settings.'},
+     {name:'jansson', size:0.3, why:'JSON library used by nvidia-settings.'},
+     {name:'zlib', size:0.2, why:'Compression runtime.'},
+     {name:'lib32-zlib', size:0.1, why:'32-bit compression runtime.'},
+     {name:'egl-x11', size:0.2, why:'NVIDIA X11 EGL platform library.'},
+     {name:'egl-wayland', size:0.1, why:'EGLStream Wayland platform.'},
+     {name:'egl-wayland2', size:0.1, why:'Second-generation Wayland EGL platform.'},
+     {name:'egl-gbm', size:0.0, why:'GBM EGL platform library.'},
+     {name:'libxv', size:0.1, why:'X11 video extension used by nvidia-settings.'}
+   ]},
+
+  // ---------------- optional app bundles ----------------
+  {id:'steam', label:'steam', sub:'optional game client', col:3, group:'Optional apps', kind:'pkg', tags:['optional'], size:19.5,
+   desc:'Steam client, selected independently on the Extras page.',
+   why:'Steam is its own checkbox. It can be installed without Lutris or Discord; it brings the 32-bit graphics/audio runtime and costs ~229 MiB incremental.',
+   impact:'Steam disappears. Lutris and Discord are unaffected.',
+   verdict:'optional', deps:[]},
+  {id:'lutris', label:'lutris', sub:'optional game launcher', col:3, group:'Optional apps', kind:'pkg', tags:['optional'], size:14.2,
+   desc:'Lutris game launcher, selected independently on the Extras page.',
+   why:'Lutris is its own checkbox. It can be installed without Steam or Discord; it costs ~109 MiB incremental with its Python/GObject dependencies.',
+   impact:'Lutris disappears. Steam and Discord are unaffected.',
+   verdict:'optional', deps:[]},
+  {id:'discord', label:'discord', sub:'optional chat client', col:3, group:'Optional apps', kind:'pkg', tags:['optional'], size:13.0,
+   desc:'Discord chat client, selected independently on the Extras page.',
+   why:'Discord is its own checkbox. It can be installed without Steam or Lutris; it costs ~13 MiB incremental.',
+   impact:'Discord disappears. Steam and Lutris are unaffected.',
+   verdict:'optional', deps:[]},
+  {id:'torrent_app', label:'qBittorrent', sub:'downloads option', col:3, group:'Optional apps', kind:'bundle', tags:['optional'], size:null,
+   desc:'The single application behind the qbittorrent Extras token.',
+   why:'Installed directly by the qbittorrent token. ~80 MiB with boost and libtorrent, and no wrapper metapackage.',
+   impact:'Optional torrent client disappears.',
+   verdict:'keep', deps:[],
+   items:[
+     {name:'qbittorrent', size:15.2, why:'BitTorrent client; ~80 MiB incremental with libtorrent/boost.'}
+   ]},
+  {id:'sync_app', label:'Syncthing', sub:'sync option', col:3, group:'Optional apps', kind:'bundle', tags:['optional'], size:null,
+   desc:'The application behind the Syncthing Extras token.',
+   why:'veldmuis-sync adds user-service integration and a Firefox bookmark; Syncthing itself is only ~31 MiB.',
+   impact:'Optional sync feature disappears.',
+   verdict:'keep', deps:[],
+   items:[
+     {name:'syncthing', size:31.2, why:'Continuous file synchronization service.'}
+   ]},
+  {id:'dev_apps', label:'development apps', sub:'VS Code + GitHub CLI (grouped)', col:3, group:'Optional apps', kind:'bundle', tags:['optional'], size:null,
+   desc:'Grouped development metapackage behind the code Extras token.',
+   why:'Selecting Visual Studio Code installs veldmuis-development, which depends on both code and github-cli. GitHub CLI does not have its own checkbox; it always comes with VS Code.',
+   impact:'The whole group disappears. There is no way to select VS Code alone from the installer.',
+   verdict:'keep', deps:['code'],
+   items:[
+     {name:'code', size:770.8, why:'Visual Studio Code (proprietary build).'},
+     {name:'github-cli', size:39.6, why:'gh command-line client.'}
+   ]},
+  {id:'dotfiles_app', label:'chezmoi', sub:'dotfiles option', col:3, group:'Optional apps', kind:'bundle', tags:['optional'], size:null,
+   desc:'The application behind the dotfiles Extras token.',
+   why:'Pull-only helper; no dotfiles repository is embedded and nothing is applied automatically.',
+   impact:'Optional dotfiles restore disappears.',
+   verdict:'keep', deps:[],
+   items:[
+     {name:'chezmoi', size:41.1, why:'Dotfile manager used by veldmuis-dotfiles.'}
+   ]},
+  {id:'opencode', label:'opencode', sub:'optional coding agent', col:3, group:'Optional apps', kind:'pkg', tags:['optional'], size:254.7,
+   desc:'opencode terminal coding agent, selected independently on the Extras page.',
+   why:'Its own checkbox and Arch extra package. Installing it does not install Codex; it costs ~255 MiB.',
+   impact:'opencode disappears. Codex is unaffected.',
+   verdict:'optional', deps:[]},
+  {id:'openai-codex', label:'Codex CLI', sub:'optional coding agent', col:3, group:'Optional apps', kind:'pkg', tags:['optional'], size:357.0,
+   desc:'OpenAI Codex terminal agent, selected independently on the Extras page.',
+   why:'Its own checkbox and Arch extra package. Installing it does not install opencode; it costs ~358 MiB.',
+   impact:'Codex disappears. opencode is unaffected.',
+   verdict:'optional', deps:[]},
+
+  // ---------------- hotspots ----------------
+  {id:'konsole', label:'konsole', sub:'default terminal', col:4, group:'Size hotspots', kind:'leaf', tags:['default'], size:10.4,
+   desc:'KDE terminal emulator. Default TerminalApplication in kdeglobals and part of the live session.',
+   why:'Small and already part of the KDE stack; it is the fallback when muis is not selected.',
+   impact:'No default terminal launcher. Cheap to keep.',
+   verdict:'keep', deps:[]},
+  {id:'firefox', label:'firefox', sub:'default browser', col:4, group:'Size hotspots', kind:'leaf', tags:['default'], size:306.5,
+   desc:'Default web browser. The largest single application in the default install.',
+   why:'A desktop needs a browser, and Firefox is the Arch package with the least vendor lock-in. It is 306.5 MiB installed.',
+   impact:'No browser out of the box; ~306 MiB saved. No other package depends on it except veldmuis-sync bookmark integration.',
+   verdict:'keep', deps:[]},
+  {id:'webkit', label:'webkit2gtk-4.1', sub:'shared by Skemer + muis', col:4, group:'Size hotspots', kind:'leaf', tags:['default','optional'], size:137.1,
+   desc:'WebKitGTK 4.1 web content engine.',
+   why:'Pulled by Skemer (default updater) and muis (optional terminal). With its GST/libnice dependencies it costs ~189 MiB incremental. It is the single biggest non-obvious default dependency.',
+   impact:'If Skemer is removed, muis pulls it on its own. Dropping both removes the engine from the default install.',
+   verdict:'review', deps:[]},
+  {id:'code', label:'code', sub:'VS Code (proprietary)', col:4, group:'Size hotspots', kind:'leaf', tags:['optional'], size:770.8,
+   desc:'Visual Studio Code, Arch extra package.',
+   why:'Optional development app. It is not in the default install.',
+   impact:'Only selected development users are affected.',
+   verdict:'keep', deps:[]},
+  {id:'nvidia_driver', label:'nvidia-580xx-utils', sub:'64-bit driver', col:4, group:'Size hotspots', kind:'leaf', tags:['nvidia'], size:903.4,
+   desc:'Main 580xx driver package: libGL/EGL/Vulkan, firmware, CUDA, VDPAU, nvidia-smi, tools.',
+   why:'The bulk of the opt-in NVIDIA branch. Needed only for cards that require the 580xx driver.',
+   impact:'580xx hardware has no driver.',
+   verdict:'optional', deps:[]},
+  {id:'nvidia_dkms', label:'nvidia-580xx-dkms', sub:'kernel module sources', col:4, group:'Size hotspots', kind:'leaf', tags:['nvidia'], size:118.0,
+   desc:'DKMS kernel module sources for 580xx.',
+   why:'Rebuilt on every kernel update; this is why linux-headers and a compiler toolchain stay installed.',
+   impact:'No kernel module after a kernel update.',
+   verdict:'optional', deps:['linux_headers']},
+  {id:'linux_headers', label:'linux-headers', sub:'needed by DKMS', col:4, group:'Size hotspots', kind:'leaf', tags:['nvidia','default'], size:326.8,
+   desc:'Headers and scripts for building modules for the default kernel.',
+   why:'Required by dkms when the NVIDIA 580xx module is installed. Also a common dependency for out-of-tree modules.',
+   impact:'DKMS cannot build the NVIDIA module.',
+   verdict:'optional', deps:[]},
+  {id:'linux_firmware', label:'linux-firmware', sub:'meta + split firmware', col:4, group:'Size hotspots', kind:'leaf', tags:['default'], size:432.6,
+   desc:'Firmware meta-package; Arch splits the payload into per-vendor subpackages.',
+   why:'Required for Wi-Fi, GPU, audio and other hardware. It is the largest base-system component at ~433 MiB, but it is shared across almost all hardware.',
+   impact:'Many devices stop working.',
+   verdict:'keep', deps:[]},
+  {id:'noto_fonts', label:'noto-fonts', sub:'UI/document fonts', col:4, group:'Size hotspots', kind:'leaf', tags:['default'], size:106.8,
+   desc:'Broad Noto font family.',
+   why:'Readable UI and document text across scripts; also required by the live session. Large but shared with Plasma.',
+   impact:'Missing glyphs and fallback fonts.',
+   verdict:'keep', deps:[]}
+];
+
+// Second pass: spread the optional groups, bundles and hotspots across columns
+// so the whole map fits on one readable screen.
+const COL_OVERRIDE = {
+  'veldmuis-sync':3,'veldmuis-development':3,
+  'veldmuis-dotfiles':3,'veldmuis-muis':3,'veldmuis-nvidia-legacy':3,
+  'veldmuis-keyring':3,'veldmuis-mirrorlist':3,'veldmuis-lsb-release':3,
+  'gfx_all':3,'gfx_amd':3,'gfx_intel':3,'gfx_nvidia_oss':3,'nvidia_pkgset':3,'nvidia_toolchain':3,
+  'live_plasma':4,'live_fs_tools':4,'live_microcode':4,'calamares_deps':4,'base_platform':4,
+  'login_manager':4,'common_cli':4,'font_stack':4,'multimedia_stack':4,'updater_runtime':4,'terminal_runtime':4,
+  'kde_core':5,'kde_apps':5,'breeze_theme':5,'steam':5,'lutris':5,'discord':5,'torrent_app':5,'sync_app':5,
+  'dev_apps':5,'dotfiles_app':5,'opencode':5,'openai-codex':5,
+  'konsole':6,'firefox':6,'webkit':6,'code':6,'nvidia_driver':6,
+  'nvidia_dkms':6,'linux_headers':6,'linux_firmware':6,'noto_fonts':6
+};
+NODES.forEach(n => { if (COL_OVERRIDE[n.id] !== undefined) n.col = COL_OVERRIDE[n.id]; });
+
+NODE_BY_ID = Object.fromEntries(NODES.map(n => [n.id, n]));
+
+// Build reverse dependency map.
+NODES.forEach(n => { n.requiredBy = []; });
+NODES.forEach(n => (n.deps || []).forEach(d => {
+  if (NODE_BY_ID[d]) NODE_BY_ID[d].requiredBy.push(n.id);
+}));
+
+// Edge style overrides.
+const EDGE_STYLE = {
+  'iso->calamares_config':'iso','iso->veldmuis-base':'iso','iso->veldmuis-release':'iso','iso->veldmuis-branding':'iso',
+  'iso->veldmuis-displaymanager':'iso','iso->live_plasma':'iso','iso->live_fs_tools':'iso','iso->live_microcode':'iso',
+  'installer_pkg_sets->veldmuis-desktop':'install','installer_pkg_sets->graphics_choice':'install','installer_pkg_sets->extras_choice':'install',
+  'graphics_choice->gfx_all':'install','graphics_choice->gfx_amd':'install','graphics_choice->gfx_intel':'install','graphics_choice->gfx_nvidia_oss':'install','graphics_choice->veldmuis-nvidia-legacy':'install',
+  'extras_choice->steam':'install','extras_choice->lutris':'install','extras_choice->discord':'install','extras_choice->torrent_app':'install','extras_choice->sync_app':'install',
+  'extras_choice->dev_apps':'install','extras_choice->dotfiles_app':'install','extras_choice->veldmuis-muis':'install',
+  'extras_choice->opencode':'install','extras_choice->openai-codex':'install',
+  'nvidia_pkgset->nvidia_toolchain':'build','nvidia_dkms->linux_headers':'build','nvidia_toolchain->linux_headers':'build',
+  'updater_runtime->webkit':'shared','terminal_runtime->webkit':'shared','veldmuis-sync->firefox':'shared'
+};
+
+const DEFAULT_IDS = new Set([
+  'veldmuis-desktop','veldmuis-base','veldmuis-release','veldmuis-keyring','veldmuis-mirrorlist','veldmuis-lsb-release',
+  'veldmuis-common','veldmuis-boot','veldmuis-displaymanager','veldmuis-desktop-kde','veldmuis-multimedia','veldmuis-branding','veldmuis-skemer',
+  'veldmuis-sync','veldmuis-development','veldmuis-dotfiles','veldmuis-muis'
+]);
+const INSTALLER_IDS = new Set([
+  'iso','bootstrap_packages','calamares','calamares_config','installer_pkg_sets','graphics_choice','extras_choice'
+]);
+const GRAPHICS_PROFILES = {
+  'all-open-source': ['graphics_choice','mesa','vulkan-intel','lib32-vulkan-intel','intel-media-driver','libva-intel-driver','vulkan-radeon','lib32-vulkan-radeon','vulkan-nouveau','lib32-vulkan-nouveau'],
+  'amd-open-source': ['graphics_choice','mesa','vulkan-radeon','lib32-vulkan-radeon'],
+  'intel-open-source': ['graphics_choice','mesa','vulkan-intel','lib32-vulkan-intel','intel-media-driver','libva-intel-driver'],
+  'nvidia-open-source': ['graphics_choice','mesa','vulkan-nouveau','lib32-vulkan-nouveau'],
+  'nvidia-580xx-dkms': ['graphics_choice','veldmuis-nvidia-legacy','nvidia-580xx-utils','lib32-nvidia-580xx-utils','nvidia-580xx-dkms','opencl-nvidia-580xx','lib32-opencl-nvidia-580xx','nvidia-580xx-settings','libxnvctrl-580xx']
+};
+const GRAPH_IDS = new Set([
+  'veldmuis-desktop','veldmuis-base','veldmuis-release','veldmuis-keyring','veldmuis-mirrorlist','veldmuis-lsb-release',
+  'veldmuis-common','veldmuis-boot','veldmuis-displaymanager','veldmuis-desktop-kde','veldmuis-multimedia','veldmuis-branding','veldmuis-skemer',
+  'veldmuis-sync','veldmuis-development','veldmuis-dotfiles','veldmuis-muis','veldmuis-nvidia-legacy',
+  'calamares','veldmuis-calamares-config',
+  'nvidia-580xx-utils','lib32-nvidia-580xx-utils','nvidia-580xx-dkms','opencl-nvidia-580xx','lib32-opencl-nvidia-580xx','nvidia-580xx-settings','libxnvctrl-580xx',
+  'mesa','vulkan-intel','lib32-vulkan-intel','intel-media-driver','libva-intel-driver','vulkan-radeon','lib32-vulkan-radeon','vulkan-nouveau','lib32-vulkan-nouveau',
+  'iso','bootstrap_packages','installer_pkg_sets','graphics_choice','extras_choice'
+]);
+const GPU_META = {
+  'all-open-source': {label:'All open-source (default)', stats:'9 packages · broad default', note:'Broad default: Mesa plus AMD, Intel and Nouveau drivers. Use this when the GPU is unknown or the machine is a VM.', packages:'mesa · libva-intel-driver · intel-media-driver · vulkan-radeon · lib32-vulkan-radeon · vulkan-intel · lib32-vulkan-intel · vulkan-nouveau · lib32-vulkan-nouveau'},
+  'amd-open-source': {label:'AMD open-source', stats:'3 packages · Mesa + RADV', note:'AMD only: Mesa and RADV Vulkan, 64- and 32-bit. No Intel or NVIDIA packages.', packages:'mesa · vulkan-radeon · lib32-vulkan-radeon'},
+  'intel-open-source': {label:'Intel onboard', stats:'5 packages · Mesa + Intel Vulkan/VA-API', note:'Intel only: Mesa, Intel Vulkan and VA-API. This is the Acer-onboard case; no NVIDIA packages.', packages:'mesa · vulkan-intel · lib32-vulkan-intel · intel-media-driver · libva-intel-driver'},
+  'nvidia-open-source': {label:'NVIDIA Nouveau', stats:'3 packages · Mesa + Nouveau', note:'Nouveau only: Mesa and Nouveau Vulkan. For newer NVIDIA cards without the 580xx DKMS stack.', packages:'mesa · vulkan-nouveau · lib32-vulkan-nouveau'},
+  'nvidia-580xx-dkms': {label:'NVIDIA 580xx legacy', stats:'69 packages · 2.32 GiB', note:'580xx only: proprietary driver, DKMS module and the compiler/header toolchain. For older NVIDIA cards; a modern card does not install this set.', packages:'nvidia-580xx-utils · lib32-nvidia-580xx-utils · nvidia-580xx-dkms · opencl-nvidia-580xx · lib32-opencl-nvidia-580xx · nvidia-580xx-settings · libxnvctrl-580xx'}
+};
+let currentView = 'default', gpuProfile = 'all-open-source';
+function visibleNodes() {
+  if (currentView === 'installer') return NODES.filter(n => INSTALLER_IDS.has(n.id));
+  if (currentView === 'graphics') {
+    return NODES.filter(n => GRAPHICS_PROFILES[gpuProfile].includes(n.id));
+  }
+  return NODES.filter(n => DEFAULT_IDS.has(n.id));
+}
+function isOptionalNode(n) {
+  return (n.tags || []).includes('optional') && !(n.tags || []).includes('default');
+}
+function profileForNode(id) {
+  for (const [profile, ids] of Object.entries(GRAPHICS_PROFILES)) {
+    if (ids.includes(id)) return profile;
+  }
+  return null;
+}
+
+const COLS = 7, X0 = 36, COLW = 272, NW = 244, NH = 46, VGAP = 9, GROUPGAP = 16, TOP = 36;
+const viewport = document.getElementById('viewport');
+const svg = document.getElementById('map');
+const mapWrap = document.getElementById('mapWrap');
+
+function layout() {
+  for (let col = 0; col < COLS; col++) {
+    let y = TOP, lastGroup = null;
+    NODES.filter(n => n.col === col).forEach(n => {
+      if (n.group !== lastGroup) {
+        if (lastGroup !== null) y += GROUPGAP;
+        n.headerY = y;
+        y += 21;
+        lastGroup = n.group;
+      }
+      n.x = X0 + col * COLW;
+      n.y = y;
+      n.w = NW; n.h = NH; n.visible = true;
+      y += NH + VGAP;
+    });
+  }
+}
+layout();
+
+const nodeLayer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+const edgeLayer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+const headerLayer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+viewport.append(edgeLayer, headerLayer, nodeLayer);
+
+// headers
+(function drawHeaders() {
+  const seen = new Set();
+  NODES.forEach(n => {
+    const key = n.col + '|' + n.group;
+    if (seen.has(key)) return;
+    seen.add(key);
+    const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    t.setAttribute('class', 'groupHeader');
+    t.setAttribute('x', n.x);
+    t.setAttribute('y', n.headerY + 13);
+    t.textContent = n.group;
+    headerLayer.appendChild(t);
+  });
+})();
+
+function fmt(mib) {
+  if (mib === null || mib === undefined) return '';
+  if (mib >= 1024) return (mib / 1024).toFixed(2) + ' GiB';
+  return mib.toFixed(1) + ' MiB';
+}
+function short(s, max) {
+  return s.length <= max ? s : s.slice(0, max - 1) + '…';
+}
+
+function edgePath(a, b) {
+  const ay = a.y + a.h / 2, by = b.y + b.h / 2;
+  if (a.col < b.col) {
+    const x1 = a.x + a.w, x2 = b.x, dx = Math.max(34, (x2 - x1) * 0.5);
+    return 'M' + x1 + ',' + ay + ' C' + (x1 + dx) + ',' + ay + ' ' + (x2 - dx) + ',' + by + ' ' + x2 + ',' + by;
+  }
+  if (a.col > b.col) {
+    const x1 = a.x, x2 = b.x + b.w, dx = Math.max(34, (x1 - x2) * 0.5);
+    return 'M' + x1 + ',' + ay + ' C' + (x1 - dx) + ',' + ay + ' ' + (x2 + dx) + ',' + by + ' ' + x2 + ',' + by;
+  }
+  const x = a.x + a.w, bend = 26;
+  return 'M' + x + ',' + ay + ' C' + (x + bend) + ',' + ay + ' ' + (x + bend) + ',' + by + ' ' + x + ',' + by;
+}
+
+const edgeEls = [];
+NODES.forEach(n => (n.deps || []).forEach(d => {
+  const b = NODE_BY_ID[d];
+  if (!b) return;
+  const key = n.id + '->' + d;
+  const type = EDGE_STYLE[key] || 'dep';
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  p.setAttribute('class', 'edge ' + type);
+  p.setAttribute('d', edgePath(n, b));
+  p.setAttribute('marker-end', 'url(#arr)');
+  p.dataset.from = n.id; p.dataset.to = d;
+  edgeLayer.appendChild(p);
+  edgeEls.push({el:p, from:n.id, to:d, type});
+}));
+
+NODES.forEach(n => {
+  const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  g.setAttribute('class', 'node kind-' + n.kind);
+  g.dataset.id = n.id;
+  g.setAttribute('transform', 'translate(' + n.x + ',' + n.y + ')');
+
+  const box = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+  box.setAttribute('class', 'box'); box.setAttribute('width', n.w); box.setAttribute('height', n.h);
+  const accent = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+  accent.setAttribute('class', 'accent'); accent.setAttribute('x', 0); accent.setAttribute('y', 7);
+  accent.setAttribute('height', n.h - 14); accent.setAttribute('rx', 2);
+  const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+  label.setAttribute('class', 'label'); label.setAttribute('x', 13); label.setAttribute('y', 20);
+  label.textContent = short(n.label, 31);
+  const sub = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+  sub.setAttribute('class', 'sub'); sub.setAttribute('x', 13); sub.setAttribute('y', 35);
+  sub.textContent = short(n.sub || '', 41);
+  g.append(box, accent, label, sub);
+
+  if (n.kind === 'bundle' && n.items) {
+    const c = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    c.setAttribute('class', 'count'); c.setAttribute('x', n.w - 9); c.setAttribute('y', 35);
+    c.textContent = n.items.length + ' pkgs';
+    g.appendChild(c);
+  } else if (n.size !== null && n.size !== undefined) {
+    const s = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    s.setAttribute('class', 'size'); s.setAttribute('x', n.w - 9); s.setAttribute('y', 20);
+    s.textContent = fmt(n.size);
+    g.appendChild(s);
+  }
+
+  g.addEventListener('click', ev => { ev.stopPropagation(); select(n.id); });
+  g.addEventListener('mouseenter', () => hover(n.id, true));
+  g.addEventListener('mouseleave', () => hover(n.id, false));
+  nodeLayer.appendChild(g);
+  n.el = g;
+});
+
+let scale = 1, tx = 0, ty = 0, userAdjusted = false;
+function apply() {
+  viewport.setAttribute('transform', 'translate(' + tx + ',' + ty + ') scale(' + scale + ')');
+}
+function fit() {
+  const vis = NODES.filter(n => n.visible);
+  if (!vis.length) return;
+  const minX = Math.min(...vis.map(n => n.x)) - 20;
+  const maxX = Math.max(...vis.map(n => n.x + n.w)) + 30;
+  const maxY = Math.max(...vis.map(n => n.y + n.h)) + 30;
+  const rect = mapWrap.getBoundingClientRect();
+  const w = maxX - minX, h = maxY - TOP + 20;
+  scale = Math.min((rect.width - 30) / w, (rect.height - 30) / h, 1.5);
+  scale = Math.max(scale, 0.35);
+  tx = (rect.width - w * scale) / 2 - minX * scale;
+  ty = (rect.height - h * scale) / 2 - (TOP - 10) * scale;
+  apply();
+}
+fit();
+window.addEventListener('resize', () => fit());
+
+// pan / zoom
+let dragging = false, sx = 0, sy = 0, stx = 0, sty = 0;
+svg.addEventListener('pointerdown', e => {
+  if (e.target.closest('.node')) return;
+  userAdjusted = true;
+  dragging = true; sx = e.clientX; sy = e.clientY; stx = tx; sty = ty;
+  svg.classList.add('dragging'); svg.setPointerCapture(e.pointerId);
+});
+svg.addEventListener('pointermove', e => {
+  if (!dragging) return;
+  tx = stx + (e.clientX - sx); ty = sty + (e.clientY - sy); apply();
+});
+svg.addEventListener('pointerup', e => { dragging = false; svg.classList.remove('dragging'); });
+svg.addEventListener('wheel', e => {
+  e.preventDefault();
+  userAdjusted = true;
+  const rect = svg.getBoundingClientRect();
+  const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+  const k = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+  const ns = Math.min(2.4, Math.max(0.25, scale * k));
+  tx = mx - (mx - tx) * (ns / scale);
+  ty = my - (my - ty) * (ns / scale);
+  scale = ns; apply();
+}, {passive:false});
+
+document.getElementById('zin').onclick = () => { userAdjusted = true; scale = Math.min(2.4, scale * 1.18); apply(); };
+document.getElementById('zout').onclick = () => { userAdjusted = true; scale = Math.max(0.25, scale / 1.18); apply(); };
+document.getElementById('zfit').onclick = () => { userAdjusted = false; fit(); };
+
+// highlighting / selection
+let selected = null;
+function hover(id, on) {
+  if (selected) return;
+  edgeEls.forEach(e => {
+    e.el.classList.toggle('hover', on && (e.from === id || e.to === id));
+  });
+}
+function ancestors(id, acc = new Set()) {
+  (NODE_BY_ID[id].requiredBy || []).forEach(r => { if (!acc.has(r)) { acc.add(r); ancestors(r, acc); } });
+  return acc;
+}
+function descendants(id, acc = new Set()) {
+  (NODE_BY_ID[id].deps || []).forEach(d => { if (NODE_BY_ID[d] && !acc.has(d)) { acc.add(d); descendants(d, acc); } });
+  return acc;
+}
+function updateHighlight() {
+  const anc = selected ? ancestors(selected) : new Set();
+  const desc = selected ? descendants(selected) : new Set();
+  NODES.forEach(n => {
+    if (!n.visible) return;
+    n.el.classList.toggle('selected', n.id === selected);
+    n.el.classList.toggle('anc', anc.has(n.id));
+    n.el.classList.toggle('desc', desc.has(n.id));
+    const unrelated = selected && n.id !== selected && !anc.has(n.id) && !desc.has(n.id);
+    n.el.classList.toggle('dim', !!unrelated);
+  });
+  edgeEls.forEach(e => {
+    let active = false, up = false, down = false;
+    if (selected) {
+      if (e.to === selected || (anc.has(e.to) && (anc.has(e.from) || e.from === selected))) { active = true; up = true; }
+      if (e.from === selected || (desc.has(e.from) && (desc.has(e.to) || e.to === selected))) { active = true; down = true; }
+      if (e.from === selected && e.to === selected) active = false;
+    }
+    e.el.classList.toggle('active', active);
+    e.el.classList.toggle('up', active && up && !down);
+    e.el.classList.toggle('down', active && down);
+    e.el.classList.toggle('dim', !!selected && !active);
+    e.el.setAttribute('marker-end', active ? 'url(#arrOn)' : 'url(#arr)');
+  });
+}
+
+function updateViewChrome() {
+  const stats = document.getElementById('stats');
+  const note = document.getElementById('viewNote');
+  const gpuSelect = document.getElementById('gpuSelect');
+  document.querySelectorAll('.viewtab').forEach(b => {
+    const on = b.dataset.view === currentView;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', String(on));
+  });
+  if (currentView !== 'graphics') {
+    const pkgs = document.getElementById('viewPackages');
+    pkgs.hidden = true;
+    pkgs.innerHTML = '';
+  }
+  if (currentView === 'default') {
+    gpuSelect.hidden = true;
+    stats.textContent = '20 repo packages · 7 NVIDIA binaries · 758 pkgs / 4.31 GiB desktop stack';
+    note.innerHTML = '<strong>Default install.</strong> Greyed packages are optional and are not installed unless selected during install. Click a package to see the external Arch packages it installs. Graphics drivers are a separate choice in the Graphics view.';
+  } else if (currentView === 'installer') {
+    gpuSelect.hidden = true;
+    stats.textContent = 'Live ISO only · Calamares installer stack';
+    note.innerHTML = '<strong>Installer view.</strong> These packages run from the live ISO. They are not the target desktop; the target is the Default view. Click a package to see its external live-ISO packages.';
+  } else {
+    gpuSelect.hidden = false;
+    document.querySelectorAll('#gpuSelect .chip').forEach(c => c.classList.toggle('on', c.dataset.gpu === gpuProfile));
+    const meta = GPU_META[gpuProfile];
+    stats.textContent = 'Graphics · ' + meta.label + ' · ' + meta.stats;
+    note.innerHTML = '<strong>One selection only.</strong> ' + meta.note + ' Calamares installs exactly one graphics selection; the others are not installed.';
+    const pkgs = document.getElementById('viewPackages');
+    pkgs.hidden = false;
+    pkgs.innerHTML = '<span class="label">Selected packages</span>' + meta.packages.split(' · ').map(name => {
+      const node = NODE_BY_ID[name];
+      return node
+        ? '<span class="pkgchip" data-jump="' + name + '">' + name + ' · ' + fmt(node.size) + '</span>'
+        : '<span class="pkgchip static">' + name + '</span>';
+    }).join('');
+  }
+}
+
+function relayout() {
+  const vis = visibleNodes();
+  const visIds = new Set(vis.map(n => n.id));
+  NODES.forEach(n => { n.visible = visIds.has(n.id); });
+  const usedCols = [...new Set(vis.map(n => n.col))].sort((a, b) => a - b);
+  const colX = new Map(usedCols.map((c, i) => [c, X0 + i * COLW]));
+  usedCols.forEach(c => {
+    let y = TOP, lastGroup = null;
+    vis.filter(n => n.col === c).forEach(n => {
+      if (n.group !== lastGroup) {
+        if (lastGroup !== null) y += GROUPGAP;
+        n.headerY = y;
+        y += 21;
+        lastGroup = n.group;
+      }
+      n.x = colX.get(c);
+      n.y = y;
+      n.w = NW; n.h = NH;
+      y += NH + VGAP;
+    });
+  });
+  NODES.forEach(n => {
+    n.el.style.display = n.visible ? '' : 'none';
+    n.el.classList.toggle('optional-dim', currentView === 'default' && n.visible && isOptionalNode(n));
+    if (n.visible) n.el.setAttribute('transform', 'translate(' + n.x + ',' + n.y + ')');
+  });
+  headerLayer.replaceChildren();
+  usedCols.forEach(c => {
+    let lastGroup = null;
+    vis.filter(n => n.col === c).forEach(n => {
+      if (n.group === lastGroup) return;
+      lastGroup = n.group;
+      const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+      t.setAttribute('class', 'groupHeader');
+      t.setAttribute('x', n.x);
+      t.setAttribute('y', n.headerY + 13);
+      t.textContent = n.group;
+      headerLayer.appendChild(t);
+    });
+  });
+  edgeEls.forEach(e => {
+    const a = NODE_BY_ID[e.from], b = NODE_BY_ID[e.to];
+    const visible = a.visible && b.visible;
+    e.el.style.display = visible ? '' : 'none';
+    e.el.classList.toggle('optional-edge', currentView === 'default' && visible && (isOptionalNode(a) || isOptionalNode(b)));
+    if (visible) e.el.setAttribute('d', edgePath(a, b));
+  });
+  updateViewChrome();
+  if (selected && !NODE_BY_ID[selected].visible) {
+    selected = null;
+    document.getElementById('panel').classList.remove('open');
+    document.getElementById('panelBody').innerHTML = '';
+  }
+  updateHighlight();
+  runSearch();
+  fit();
+}
+
+function setView(view) {
+  currentView = view;
+  selected = null;
+  document.getElementById('panel').classList.remove('open');
+  userAdjusted = false;
+  relayout();
+}
+
+function chip(id) {
+  const n = NODE_BY_ID[id];
+  if (!n) return '';
+  return '<span class="pkgchip" data-jump="' + id + '">' + n.label + (n.size !== null ? ' · ' + fmt(n.size) : '') + '</span>';
+}
+const KIND_LABEL = {meta:'metapackage', pkg:'package', bundle:'external bundle', leaf:'size hotspot', media:'live media', installer:'installer', infra:'repo infrastructure', nvidia:'NVIDIA 580xx'};
+
+function select(id) {
+  const target = NODE_BY_ID[id];
+  if (target && !target.visible) {
+    const profile = profileForNode(id);
+    if (INSTALLER_IDS.has(id)) {
+      currentView = 'installer';
+    } else if (profile) {
+      currentView = 'graphics';
+      gpuProfile = profile;
+    } else {
+      currentView = 'default';
+    }
+    selected = null;
+    document.getElementById('panel').classList.remove('open');
+    userAdjusted = false;
+    relayout();
+  }
+  selected = id;
+  const n = NODE_BY_ID[id];
+  const panel = document.getElementById('panel');
+  const body = document.getElementById('panelBody');
+  const dep = (n.deps || []).map(d => NODE_BY_ID[d]).filter(d => d && GRAPH_IDS.has(d.id));
+  const req = (n.requiredBy || []).map(r => NODE_BY_ID[r]).filter(r => r && GRAPH_IDS.has(r.id));
+  const extMap = new Map();
+  (n.deps || []).forEach(d => {
+    const nd = NODE_BY_ID[d];
+    if (!nd || GRAPH_IDS.has(d)) return;
+    if (nd.items) nd.items.forEach(it => extMap.set(it.name, it));
+    else if (nd.size !== null && nd.size !== undefined) extMap.set(nd.label, {name:nd.label, size:nd.size, why:nd.why || nd.desc});
+  });
+  const external = [...extMap.values()];
+  const verdictClass = n.verdict || 'keep';
+  let html = '';
+  html += '<div class="eyebrow">' + (KIND_LABEL[n.kind] || n.kind) + ' · ' + n.group + '</div>';
+  html += '<h2>' + n.label + '</h2>';
+  html += '<div><span class="badge ' + verdictClass + '">' + verdictClass + '</span>';
+  if (n.tags) n.tags.forEach(t => html += '<span class="badge">' + t + '</span>');
+  html += '</div>';
+  html += '<p class="desc">' + n.desc + '</p>';
+  html += '<div class="statgrid">';
+  if (n.size !== null && n.size !== undefined) html += '<div class="stat"><b>' + fmt(n.size) + '</b><span>branch / installed footprint</span></div>';
+  if (n.items) html += '<div class="stat"><b>' + n.items.length + '</b><span>packages in bundle</span></div>';
+  html += '<div class="stat"><b>' + dep.length + '</b><span>direct package dependencies</span></div>';
+  html += '<div class="stat"><b>' + external.length + '</b><span>external packages</span></div>';
+  html += '<div class="stat"><b>' + req.length + '</b><span>direct dependents</span></div>';
+  html += '</div>';
+  html += '<h3>Why it is here</h3><p>' + n.why + '</p>';
+  html += '<h3>Impact if removed</h3><p class="impact">' + (n.impact || 'No analysis recorded.') + '</p>';
+  if (n.items) {
+    html += '<h3>Contents (' + n.items.length + ')</h3><table><thead><tr><th>Package</th><th style="text-align:right">Size</th><th>Why</th></tr></thead><tbody>';
+    n.items.forEach(it => {
+      const tag = it.build ? 'build' : (it.opt ? 'optional' : '');
+      html += '<tr><td class="n">' + it.name + (tag ? ' <span class="badge" style="font-size:9px">' + tag + '</span>' : '') + '</td><td class="s">' + fmt(it.size) + '</td><td>' + it.why + '</td></tr>';
+    });
+    html += '</tbody></table>';
+  }
+  if (external.length) {
+    html += '<h3>External packages (' + external.length + ')</h3><table><thead><tr><th>Package</th><th style="text-align:right">Size</th></tr></thead><tbody>';
+    external.forEach(it => {
+      html += '<tr><td class="extname">' + it.name + (it.why ? '<span class="extwhy">' + it.why + '</span>' : '') + '</td><td class="s">' + fmt(it.size) + '</td></tr>';
+    });
+    html += '</tbody></table>';
+  }
+  if (dep.length) {
+    html += '<h3>Depends on (' + dep.length + ')</h3><div class="chips wrap">' + dep.map(d => chip(d.id)).join('') + '</div>';
+  }
+  if (req.length) {
+    html += '<h3>Required by (' + req.length + ')</h3><div class="chips wrap">' + req.map(r => chip(r.id)).join('') + '</div>';
+  }
+  body.innerHTML = html;
+  body.querySelectorAll('[data-jump]').forEach(el => el.onclick = () => select(el.dataset.jump));
+  panel.classList.add('open');
+  updateHighlight();
+  if (!userAdjusted) fit();
+}
+
+document.getElementById('map').addEventListener('click', e => {
+  if (e.target.closest('.node')) return;
+  selected = null;
+  document.getElementById('panel').classList.remove('open');
+  updateHighlight();
+  if (!userAdjusted) fit();
+});
+
+// search
+const search = document.getElementById('search');
+let matches = new Set();
+function runSearch() {
+  const q = search.value.trim().toLowerCase();
+  matches = new Set();
+  if (q) {
+    visibleNodes().forEach(n => {
+      const hay = (n.label + ' ' + n.sub + ' ' + n.desc + ' ' + n.why + ' ' + (n.items ? n.items.map(i => i.name + ' ' + i.why).join(' ') : '')).toLowerCase();
+      if (hay.includes(q)) matches.add(n.id);
+    });
+  }
+  NODES.forEach(n => n.el.classList.toggle('match', matches.has(n.id)));
+  if (q && matches.size === 1) select([...matches][0]);
+}
+search.addEventListener('input', runSearch);
+search.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && matches.size) { e.preventDefault(); select(matches.values().next().value); }
+});
+
+// view tabs
+document.getElementById('viewtabs').addEventListener('click', e => {
+  const button = e.target.closest('[data-view]');
+  if (button) setView(button.dataset.view);
+});
+document.getElementById('viewPackages').addEventListener('click', e => {
+  const chip = e.target.closest('[data-jump]');
+  if (chip) select(chip.dataset.jump);
+});
+document.getElementById('gpuSelect').addEventListener('click', e => {
+  const button = e.target.closest('[data-gpu]');
+  if (!button) return;
+  gpuProfile = button.dataset.gpu;
+  selected = null;
+  document.getElementById('panel').classList.remove('open');
+  userAdjusted = false;
+  relayout();
+});
+
+// inventory
+function buildInventory() {
+  const map = new Map();
+  const push = (name, layer, why, size, build, opt) => {
+    if (map.has(name)) {
+      const row = map.get(name);
+      if (!row.layers.includes(layer)) row.layers.push(layer);
+      if (why.length > row.why.length) row.why = why;
+      if (!row.size && size) row.size = size;
+      row.build = row.build || !!build;
+      row.opt = row.opt || !!opt;
+      return;
+    }
+    map.set(name, {name, layers:[layer], why, size, build:!!build, opt:!!opt});
+  };
+  NODES.forEach(n => {
+    if (n.items) n.items.forEach(it => push(it.name, n.label, it.why, it.size, it.build, it.opt));
+    else if (n.size !== null && n.size !== undefined) push(n.label, n.group, n.desc, n.size, false, false);
+  });
+  return [...map.values()].map(r => ({...r, layer:r.layers.join(' · ')}));
+}
+const inventory = buildInventory();
+function renderInventory(filter = '') {
+  const q = filter.toLowerCase();
+  const rows = inventory.filter(r => !q || (r.name + ' ' + r.layer + ' ' + r.why).toLowerCase().includes(q));
+  rows.sort((a, b) => (b.size || 0) - (a.size || 0));
+  const tb = document.querySelector('#invTable tbody');
+  tb.innerHTML = rows.map(r => {
+    const tag = r.build ? 'build' : (r.opt ? 'optional' : '');
+    return '<tr><td class="n">' + r.name + (tag ? ' <span class="badge" style="font-size:9px">' + tag + '</span>' : '') + '</td><td>' + r.layer + '</td><td>' + r.why + '</td><td class="s">' + (r.size ? fmt(r.size) : '—') + '</td></tr>';
+  }).join('');
+  document.getElementById('invStats').textContent = rows.length + ' rows · sorted by size · sizes are installed footprints';
+}
+renderInventory();
+document.getElementById('invSearch').addEventListener('input', e => renderInventory(e.target.value));
+
+// modals
+function closeAll() { document.querySelectorAll('.overlay').forEach(o => o.classList.remove('open')); }
+document.getElementById('btnInventory').onclick = () => document.getElementById('inventoryOverlay').classList.add('open');
+document.querySelectorAll('.closeModal').forEach(b => b.onclick = closeAll);
+document.querySelectorAll('.overlay').forEach(o => o.addEventListener('click', e => { if (e.target === o) closeAll(); }));
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAll(); });
+
+setView('default');
+
+</script>
+</body>
+</html>
