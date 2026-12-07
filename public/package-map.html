@@ -124,7 +124,8 @@
   .node.optional-dim { opacity: .42; }
   .node.optional-dim:hover, .node.optional-dim.selected { opacity: 1; }
   .node.dim.optional-dim { opacity: .12; }
-  .node.match rect.box { stroke: var(--orange); stroke-width: 2; }
+  .node.match { opacity: 1; }
+  .node.match rect.box { stroke: var(--orange); stroke-width: 2.5; }
   .node.desc rect.box { stroke: var(--blue); }
   .node.anc rect.box { stroke: var(--red); }
   .node rect.accent { width: 4; rx: 2; }
@@ -959,12 +960,12 @@ const NODES = [
    why:'Optional development app. It is not in the default install.',
    impact:'Only selected development users are affected.',
    verdict:'keep', deps:[]},
-  {id:'nvidia_driver', label:'nvidia-580xx-utils', sub:'64-bit driver', col:4, group:'Size hotspots', kind:'leaf', tags:['nvidia'], size:903.4,
+  {id:'nvidia_driver', label:'nvidia-580xx-utils', sub:'64-bit driver', col:4, group:'Size hotspots', kind:'leaf', tags:['nvidia','optional'], size:903.4,
    desc:'Main 580xx driver package: libGL/EGL/Vulkan, firmware, CUDA, VDPAU, nvidia-smi, tools.',
    why:'The bulk of the opt-in NVIDIA branch. Needed only for cards that require the 580xx driver.',
    impact:'580xx hardware has no driver.',
    verdict:'optional', deps:[]},
-  {id:'nvidia_dkms', label:'nvidia-580xx-dkms', sub:'kernel module sources', col:4, group:'Size hotspots', kind:'leaf', tags:['nvidia'], size:118.0,
+  {id:'nvidia_dkms', label:'nvidia-580xx-dkms', sub:'kernel module sources', col:4, group:'Size hotspots', kind:'leaf', tags:['nvidia','optional'], size:118.0,
    desc:'DKMS kernel module sources for 580xx.',
    why:'Rebuilt on every kernel update; this is why linux-headers and a compiler toolchain stay installed.',
    impact:'No kernel module after a kernel update.',
@@ -1040,7 +1041,6 @@ NODES.forEach(n => {
 });
 NODES.length = 0;
 NODES.push(...nodesWithExternal);
-const EXTERNAL_COUNT = NODES.filter(n => n.kind === 'ext').length;
 
 NODE_BY_ID = Object.fromEntries(NODES.map(n => [n.id, n]));
 
@@ -1066,7 +1066,8 @@ const EDGE_STYLE = {
 const DEFAULT_IDS = new Set([
   'veldmuis-desktop','veldmuis-base','veldmuis-release','veldmuis-keyring','veldmuis-mirrorlist','veldmuis-lsb-release',
   'veldmuis-common','veldmuis-boot','veldmuis-displaymanager','veldmuis-desktop-kde','veldmuis-multimedia','veldmuis-branding','veldmuis-skemer',
-  'veldmuis-sync','veldmuis-development','veldmuis-dotfiles','veldmuis-muis'
+  'veldmuis-sync','veldmuis-development','veldmuis-dotfiles','veldmuis-muis',
+  'konsole','firefox','webkit','code','nvidia_driver','nvidia_dkms','linux_headers','linux_firmware','noto_fonts'
 ]);
 const INSTALLER_IDS = new Set([
   'iso','bootstrap_packages','calamares','calamares_config','installer_pkg_sets','graphics_choice','extras_choice'
@@ -1076,7 +1077,7 @@ const GRAPHICS_PROFILES = {
   'amd-open-source': ['graphics_choice','mesa','vulkan-radeon','lib32-vulkan-radeon'],
   'intel-open-source': ['graphics_choice','mesa','vulkan-intel','lib32-vulkan-intel','intel-media-driver','libva-intel-driver'],
   'nvidia-open-source': ['graphics_choice','mesa','vulkan-nouveau','lib32-vulkan-nouveau'],
-  'nvidia-580xx-dkms': ['graphics_choice','veldmuis-nvidia-legacy','nvidia-580xx-utils','lib32-nvidia-580xx-utils','nvidia-580xx-dkms','opencl-nvidia-580xx','lib32-opencl-nvidia-580xx','nvidia-580xx-settings','libxnvctrl-580xx']
+  'nvidia-580xx-dkms': ['graphics_choice','veldmuis-nvidia-legacy','nvidia-580xx-utils','lib32-nvidia-580xx-utils','nvidia-580xx-dkms','opencl-nvidia-580xx','lib32-opencl-nvidia-580xx','nvidia-580xx-settings','libxnvctrl-580xx','linux_headers']
 };
 const GRAPH_IDS = new Set([
   'veldmuis-desktop','veldmuis-base','veldmuis-release','veldmuis-keyring','veldmuis-mirrorlist','veldmuis-lsb-release',
@@ -1095,13 +1096,25 @@ const GPU_META = {
   'nvidia-580xx-dkms': {label:'NVIDIA 580xx legacy', stats:'69 packages · 2.32 GiB', note:'580xx only: proprietary driver, DKMS module and the compiler/header toolchain. For older NVIDIA cards; a modern card does not install this set.', packages:'nvidia-580xx-utils · lib32-nvidia-580xx-utils · nvidia-580xx-dkms · opencl-nvidia-580xx · lib32-opencl-nvidia-580xx · nvidia-580xx-settings · libxnvctrl-580xx'}
 };
 let currentView = 'default', gpuProfile = 'all-open-source';
+function hasTag(n, tag) {
+  return (n.tags || []).includes(tag);
+}
 function visibleNodes() {
-  const external = NODES.filter(n => n.kind === 'ext' || n.kind === 'bundle');
-  if (currentView === 'installer') return external.concat(NODES.filter(n => INSTALLER_IDS.has(n.id)));
-  if (currentView === 'graphics') {
-    return external.concat(NODES.filter(n => GRAPHICS_PROFILES[gpuProfile].includes(n.id)));
+  let vis;
+  if (currentView === 'installer') {
+    vis = NODES.filter(n => (hasTag(n, 'installer') || hasTag(n, 'optional')) && !hasTag(n, 'nvidia'));
+  } else if (currentView === 'graphics') {
+    vis = NODES.filter(n => GRAPHICS_PROFILES[gpuProfile].includes(n.id));
+  } else {
+    vis = NODES.filter(n =>
+      (DEFAULT_IDS.has(n.id) || ((hasTag(n, 'default') || hasTag(n, 'optional')) && !hasTag(n, 'installer'))) &&
+      (!hasTag(n, 'nvidia') || DEFAULT_IDS.has(n.id))
+    );
   }
-  return external.concat(NODES.filter(n => DEFAULT_IDS.has(n.id)));
+  // A size hotspot and an external package block can describe the same package.
+  // Keep the hotspot and drop the duplicate block so each package appears once.
+  const hotspots = new Set(vis.filter(n => n.kind === 'leaf' && DEFAULT_IDS.has(n.id)).map(n => n.label));
+  return vis.filter(n => !(n.kind === 'ext' && hotspots.has(n.label)));
 }
 function isOptionalNode(n) {
   return (n.tags || []).includes('optional') && !(n.tags || []).includes('default');
@@ -1354,13 +1367,14 @@ function updateViewChrome() {
     pkgs.hidden = true;
     pkgs.innerHTML = '';
   }
+  const extCount = visibleNodes().filter(n => n.kind === 'ext').length;
   if (currentView === 'default') {
     gpuSelect.hidden = true;
-    stats.textContent = '20 repo packages · 7 NVIDIA binaries · ' + EXTERNAL_COUNT + ' external Arch packages';
-    note.innerHTML = '<strong>Default install.</strong> Greyed packages are optional and are not installed unless selected during install. External Arch packages are the blue blocks on the right, grouped under the bundle that pulls them. Graphics drivers are a separate choice in the Graphics view.';
+    stats.textContent = '20 repo packages · ' + extCount + ' external Arch packages';
+    note.innerHTML = '<strong>Default install.</strong> Greyed packages are optional and are not installed unless selected during install. Blue blocks are the external Arch packages each bundle installs; the Size hotspots column calls out the largest packages. Graphics drivers are a separate choice in the Graphics view.';
   } else if (currentView === 'installer') {
     gpuSelect.hidden = true;
-    stats.textContent = 'Live ISO only · Calamares installer stack · ' + EXTERNAL_COUNT + ' external Arch packages';
+    stats.textContent = 'Live ISO only · Calamares installer stack · ' + extCount + ' external Arch packages';
     note.innerHTML = '<strong>Installer view.</strong> These packages run from the live ISO. They are not the target desktop; the target is the Default view. Blue blocks are the external Arch packages each bundle installs.';
   } else {
     gpuSelect.hidden = false;
