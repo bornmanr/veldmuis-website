@@ -243,7 +243,8 @@ function parseInstallerChannel(value: unknown, installer: InstallerKind): Instal
     return null;
   }
 
-  const isoName = `veldmuis-${releaseTag}-${installer}-x86_64.iso`;
+  const artifactStem = `veldmuis-${releaseTag}-x86_64`;
+  const isoName = `${artifactStem}.iso`;
   const immutablePath = `/iso/releases/${releaseTag}/${isoName}`;
 
   if (
@@ -256,11 +257,11 @@ function parseInstallerChannel(value: unknown, installer: InstallerKind): Instal
     !isTrustedDownloadUrl(iso.checksum_url, `${immutablePath}.sha256`) ||
     !isTrustedDownloadUrl(
       manifest.url,
-      `/iso/releases/${releaseTag}/veldmuis-${releaseTag}-${installer}-x86_64.manifest.txt`,
+      `/iso/releases/${releaseTag}/${artifactStem}.manifest.txt`,
     ) ||
     !isTrustedDownloadUrl(
       manifest.signature_url,
-      `/iso/releases/${releaseTag}/veldmuis-${releaseTag}-${installer}-x86_64.manifest.txt.sig`,
+      `/iso/releases/${releaseTag}/${artifactStem}.manifest.txt.sig`,
     )
   ) {
     return null;
@@ -670,7 +671,6 @@ export class App {
         this.latestRelease.set(latestRelease);
       }
     } catch {
-      // Fall back to the bundled release content if GitHub is unavailable.
     }
   }
 

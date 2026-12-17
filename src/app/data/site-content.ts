@@ -4,7 +4,7 @@ export const siteContent = {
   hero: {
     kicker: 'Arch-based. KDE Plasma. Signed.',
     description: `Veldmuis Linux is an Arch-based KDE Plasma distribution
-with signed package workflows,
+with signed packages and a self-contained offline installer,
 shaped around the African veld at sunset.`,
     primaryCta: {
       label: 'Download ISO',
@@ -31,13 +31,13 @@ shaped around the African veld at sunset.`,
   release: {
     kicker: 'Current release',
     status: 'Stable release line',
-    date: 'August 2026',
-    version: '2026.08',
+    date: 'December 2026',
+    version: '2026.12.16',
     details: [
       { label: 'Architecture', value: 'x86_64' },
       { label: 'Desktop', value: 'KDE Plasma' },
-      { label: 'Installer', value: 'Calamares' },
-      { label: 'Package flow', value: 'signed local Veldmuis repos' },
+      { label: 'Installer', value: 'Calamares (offline)' },
+      { label: 'Package flow', value: 'signed embedded repositories' },
     ],
   },
   build: {
@@ -57,6 +57,11 @@ shaped around the African veld at sunset.`,
         label: 'Package map',
         href: 'package-map.html',
         external: false,
+      },
+      {
+        label: 'Documentation',
+        href: 'https://github.com/bornmanr/veldmuis/tree/main/docs',
+        external: true,
       },
     ],
   },

@@ -19,3 +19,14 @@ npm run build
 
 Do not include credentials, private service URLs, or unrelated generated files.
 The maintainer is the only merge authority.
+
+## Code And Configuration Style
+
+Do not add comments to code or configuration files unless they are required
+for tooling, licensing, or generated-file syntax. Put explanations and
+rationale in markdown documentation instead.
+
+The package map reads generated package data from
+`veldmuis/docs/package-map.json` at runtime. Regenerate that file in the
+veldmuis repository after package or installer changes; the curated map content
+in `public/package-map.html` remains the fallback and annotation layer.

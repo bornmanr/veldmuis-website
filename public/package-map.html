@@ -240,7 +240,7 @@
     <a class="back-link" href="./">← Veldmuis</a>
     <div class="brand">
       <h1>Veldmuis package map</h1>
-      <div class="stats" id="stats">20 repo packages · 7 NVIDIA binaries · 758 pkgs / 4.31 GiB desktop stack</div>
+      <div class="stats" id="stats">21 repo packages · 7 NVIDIA binaries · 758 pkgs / 4.31 GiB desktop stack</div>
     </div>
     <div class="toolbar">
       <div class="search">
@@ -315,19 +315,19 @@
 
 <script>
 const NODES = [
-  // ---------------- live media / installer ----------------
-  {id:'iso', label:'archiso live profile', sub:'UEFI network installer media', col:0, group:'Live media', kind:'media', tags:['installer'], size:null,
-   desc:'The archiso profile in archiso/veldmuis. Builds the live ISO: kernel, firmware, a minimal Plasma session, Calamares and the Veldmuis installer packages.',
-   why:'The live image is deliberately installer-only. It resolves both Arch and Veldmuis packages from signed network repositories; no package repo is embedded in the ISO. It does not carry the target desktop.',
+
+  {id:'iso', label:'archiso live profile', sub:'UEFI offline install media', col:0, group:'Live media', kind:'media', tags:['installer'], size:null,
+   desc:'The archiso profile in archiso/veldmuis. Builds the live ISO with the same KDE Plasma desktop it installs, Calamares, and the smaller optional applications.',
+   why:'The live image embeds veldmuis-core, veldmuis-extra, and a signed veldmuis-offline Arch package closure under /opt/veldmuis/repo. The installer resolves every package from those local repositories and needs no network. The live session uses a 4 GiB writable overlay, zram, and disabled indexing and auto-mounting.',
    impact:'Core product output. Removing it removes the way Veldmuis is installed.',
-   verdict:'keep', deps:['bootstrap_packages','calamares_config','veldmuis-base','veldmuis-release','veldmuis-branding','veldmuis-displaymanager','live_plasma','live_fs_tools','live_microcode']},
+   verdict:'keep', deps:['bootstrap_packages','veldmuis-calamares-config','veldmuis-desktop','live_plasma','live_fs_tools','live_microcode']},
   {id:'bootstrap_packages', label:'bootstrap packages', sub:'arch-install-scripts + base', col:0, group:'Live media', kind:'bundle', tags:['installer'], size:null,
    desc:'The two packages archiso installs into the live environment before anything else.',
-   why:'arch-install-scripts provides pacstrap and arch-chroot, which the Calamares bootstrap uses to write the target root. base gives the live environment a working Arch base. base overlaps veldmuis-base, but it must exist before any Veldmuis package can be installed.',
-   impact:'The installer cannot run pacstrap or arch-chroot without it.',
+   why:'arch-install-scripts provides arch-chroot, used by the phased installer bootstrap; the bootstrap calls pacman directly instead of pacstrap. base gives the live environment a working Arch base. base overlaps veldmuis-base, but it must exist before any Veldmuis package can be installed.',
+   impact:'The installer cannot chroot into the target or prepare its package database without it.',
    verdict:'keep', deps:[],
    items:[
-     {name:'arch-install-scripts', size:0.1, why:'pacstrap + arch-chroot, used by the phased installer bootstrap.'},
+     {name:'arch-install-scripts', size:0.1, why:'arch-chroot and target-root helpers used by the phased installer bootstrap.'},
      {name:'base', size:0.0, why:'Minimal Arch base for the live environment; pulls pacman, bash and core runtime.'}
    ]},
   {id:'calamares', label:'calamares (vendored)', sub:'3.3.14 + 3 Veldmuis patches', col:0, group:'Installer', kind:'installer', tags:['installer'], size:9.8,
@@ -335,9 +335,9 @@ const NODES = [
    why:'Patches limit selectable filesystems, improve the users/hostname/password UX, and skip invalid vconsole keymaps. veldmuis-calamares-config depends on this package, so the ISO gets the patched build.',
    impact:'Installer framework. Maintenance burden: the fork drifts from Arch and needs CVE tracking. Removing it means accepting the Arch package and losing the UX patches.',
    verdict:'review', deps:['calamares_deps']},
-  {id:'calamares_config', label:'veldmuis-calamares-config', sub:'installer config + bootstrap', col:0, group:'Installer', kind:'pkg', tags:['installer'], size:4.3,
-   desc:'All Calamares settings, module configs, QML pages, branding and the phased pacstrap bootstrap.',
-   why:'Defines the install sequence: prepare mirrors/keyring, install the base closure, graphics, extras, finalize, then bootloader. Also owns the shared installer package-set definition.',
+  {id:'veldmuis-calamares-config', label:'veldmuis-calamares-config', sub:'installer config + bootstrap', col:0, group:'Installer', kind:'pkg', tags:['installer'], size:4.3,
+   desc:'All Calamares settings, module configs, QML pages, branding and the phased pacman bootstrap.',
+   why:'Defines the install sequence: prepare verifies the embedded repositories and keyrings, resolves every phase, then base, graphics, extras, finalize, and bootloader install from local file:// repositories only. Also owns the shared installer package-set definition.',
    impact:'Without it the ISO has Calamares but no Veldmuis install flow.',
    verdict:'keep', deps:['calamares','installer_pkg_sets','installer_tools']},
   {id:'installer_pkg_sets', label:'installer package sets', sub:'shared selection definition', col:0, group:'Installer', kind:'pkg', tags:['installer'], size:0.0,
@@ -346,7 +346,6 @@ const NODES = [
    impact:'The installer would have no package policy.',
    verdict:'keep', deps:['veldmuis-desktop','graphics_choice','extras_choice']},
 
-  // ---------------- entry points ----------------
   {id:'veldmuis-desktop', label:'veldmuis-desktop', sub:'top-level install target', col:1, group:'Install target', kind:'meta', tags:['default'], size:4412.6,
    desc:'The default install target. A pure metapackage: its dependency list is the product.',
    why:'Gives Calamares, docs and users one name for a complete desktop. Pulls common, boot, display manager, KDE, multimedia and branding. Roughly 758 packages / 4.31 GiB installed before the selected graphics set.',
@@ -358,12 +357,11 @@ const NODES = [
    impact:'Users would get a fixed graphics stack and NVIDIA 580xx would be unreachable from the installer.',
    verdict:'keep', deps:['mesa','vulkan-intel','lib32-vulkan-intel','intel-media-driver','libva-intel-driver','vulkan-radeon','lib32-vulkan-radeon','vulkan-nouveau','lib32-vulkan-nouveau','veldmuis-nvidia-legacy']},
   {id:'extras_choice', label:'Extras page', sub:'10 independent checkboxes', col:1, group:'Installer choices', kind:'installer', tags:['installer','optional'], size:null,
-   desc:'Calamares packagechooserq page for Steam, Lutris, Discord, qBittorrent, Syncthing, VS Code, dotfiles, muis, opencode and Codex.',
-   why:'Each app is installed directly so it can be removed independently. Steam, Lutris, Discord and qBittorrent no longer have grouped metapackages.',
+   desc:'Calamares packagechooserq page for Discord, qBittorrent, Syncthing, Visual Studio Code, dotfiles restore, muis, video wallpapers, Wallpaper Engine, opencode and Codex CLI.',
+   why:'Each row installs its packages directly so it can be removed independently. Discord and qBittorrent are installed directly; Syncthing uses veldmuis-sync; there is no grouped gaming, downloads, or development metapackage.',
    impact:'Optional applications would have no install path except manual pacman.',
-   verdict:'keep', deps:['steam','lutris','discord','torrent_app','sync_app','dev_apps','dotfiles_app','veldmuis-muis','opencode','openai-codex']},
+   verdict:'keep', deps:['discord','torrent_app','sync_app','dev_apps','dotfiles_app','veldmuis-muis','veldmuis-video-wallpaper','veldmuis-wallpaper-engine','opencode','openai-codex']},
 
-  // ---------------- foundation ----------------
   {id:'veldmuis-base', label:'veldmuis-base', sub:'minimal bootable base', col:1, group:'Foundation', kind:'meta', tags:['default'], size:1259.1,
    desc:'Minimal bootable, networked Veldmuis base: kernel, firmware, initramfs, NetworkManager, sudo, filesystem tools and release files.',
    why:'Everything else builds on it. Carries the release/keyring/mirror stack so a base install can already use the Veldmuis repositories.',
@@ -375,7 +373,6 @@ const NODES = [
    impact:'Veldmuis repositories disappear from pacman, so updates and package installs fail.',
    verdict:'keep', deps:['veldmuis-keyring','veldmuis-mirrorlist','veldmuis-lsb-release','filesystem']},
 
-  // ---------------- composition ----------------
   {id:'veldmuis-common', label:'veldmuis-common', sub:'CLI, terminal, updater', col:2, group:'Default composition', kind:'meta', tags:['default'], size:263.9,
    desc:'Common user-facing tools: git/ssh/curl/wget/zip, editors, monitors, Noto fonts, bash-completion, Konsole and the Skemer updater.',
    why:'The baseline a user expects after first boot. It is also the only default-path package that pulls WebKitGTK, through Skemer. Bash is the login shell set by Calamares.',
@@ -407,24 +404,17 @@ const NODES = [
    impact:'The desktop falls back to stock Breeze and Arch defaults.',
    verdict:'keep', deps:['breeze_theme']},
 
-  // ---------------- updater ----------------
   {id:'veldmuis-skemer', label:'veldmuis-skemer', sub:'default updater (WebKit GTK app)', col:2, group:'Default updater', kind:'pkg', tags:['default'], size:189.3,
    desc:'Prebuilt signed Skemer release plus privileged helper, D-Bus/polkit service, autostart entry and the veldmuis-update alias.',
    why:'Default GUI updater. It is a GTK3/WebKitGTK app, so it is the reason the default install ships WebKit at all: 189 MiB incremental, 17 packages.',
    impact:'Users lose the GUI update manager; veldmuis-muis would then pull the same WebKit stack on its own.',
    verdict:'review', deps:['updater_runtime']},
 
-  // ---------------- optional groups ----------------
   {id:'veldmuis-sync', label:'veldmuis-sync', sub:'Syncthing integration', col:2, group:'Optional groups', kind:'pkg', tags:['optional'], size:31.2,
    desc:'Syncthing user service, setup helper, localhost alias and a Firefox bookmark for the Syncthing UI.',
    why:'Opt-in file sync. Firefox is already in the default KDE set, so the incremental cost is just Syncthing at ~31 MiB.',
    impact:'Optional feature disappears; no default install is affected.',
    verdict:'keep', deps:['sync_app','firefox','bash']},
-  {id:'veldmuis-development', label:'veldmuis-development', sub:'VS Code + GitHub CLI', col:2, group:'Optional groups', kind:'meta', tags:['optional'], size:1146.4,
-   desc:'Optional development apps: the proprietary VS Code build plus GitHub CLI.',
-   why:'Opt-in from Extras. Costs ~1.12 GiB, almost all VS Code and its Electron runtime. It is not part of the default install.',
-   impact:'Only users who selected development are affected.',
-   verdict:'keep', deps:['dev_apps']},
   {id:'veldmuis-dotfiles', label:'veldmuis-dotfiles', sub:'chezmoi restore helper', col:2, group:'Optional groups', kind:'pkg', tags:['optional'], size:41.1,
    desc:'Helper and desktop entry that restores dotfiles with chezmoi. Applies nothing until the user runs it.',
    why:'Opt-in convenience; adds chezmoi only (~41 MiB). No repository is embedded.',
@@ -435,15 +425,23 @@ const NODES = [
    why:'Opt-in from Extras; not in any metapackage. It needs GTK3 + WebKitGTK, but Skemer already ships those, so selecting it only adds ~24.5 MiB.',
    impact:'Optional terminal disappears; Konsole remains the default.',
    verdict:'keep', deps:['terminal_runtime']},
+  {id:'veldmuis-video-wallpaper', label:'veldmuis-video-wallpaper', sub:'video wallpaper plugin', col:2, group:'Optional groups', kind:'pkg', tags:['optional'], size:null,
+   desc:'Plasma 6 wallpaper plugin that plays a local video file on the desktop and lock screen. Video-type Wallpaper Engine wallpapers are ordinary .mp4 files it can play directly.',
+   why:'Opt-in from Extras; installed only when Video wallpapers is selected or later with pacman. Needs no daemon and no Vulkan driver; restart plasmashell after installing. The static Veldmuis wallpaper remains the default.',
+   impact:'Optional video wallpapers disappear.',
+   verdict:'keep', deps:[]},
+  {id:'veldmuis-wallpaper-engine', label:'veldmuis-wallpaper-engine', sub:'Wallpaper Engine plugin', col:2, group:'Optional groups', kind:'pkg', tags:['optional'], size:null,
+   desc:'Plasma 6 plugin for Wallpaper Engine scene, video, and web wallpapers from a local Steam library. Ships no Wallpaper Engine assets; scene rendering needs a Vulkan driver.',
+   why:'Opt-in from Extras; installed only when Wallpaper Engine is selected or later with pacman. Detects Steam installations and uses the user\'s own Wallpaper Engine content.',
+   impact:'Optional Wallpaper Engine wallpapers disappear.',
+   verdict:'optional', deps:[]},
 
-  // ---------------- graphics add-on ----------------
   {id:'veldmuis-nvidia-legacy', label:'veldmuis-nvidia-legacy', sub:'580xx metapackage', col:2, group:'Graphics add-on', kind:'nvidia', tags:['nvidia','optional'], size:2377.7,
    desc:'Metapackage for the vendored NVIDIA 580xx runtime. Installed only when the Graphics page selects nvidia-580xx-dkms.',
    why:'Adds seven 580xx binary packages, DKMS, linux-headers and a compiler toolchain so the kernel module rebuilds on every kernel update. ~2.32 GiB across 69 packages: the largest branch in the repository by far.',
    impact:'No 580xx support for older NVIDIA cards. Everything else is unaffected.',
    verdict:'optional', deps:['nvidia-580xx-dkms','nvidia-580xx-utils','opencl-nvidia-580xx','lib32-nvidia-580xx-utils','lib32-opencl-nvidia-580xx','nvidia-580xx-settings','nvidia_toolchain']},
 
-  // ---------------- repo config ----------------
   {id:'veldmuis-keyring', label:'veldmuis-keyring', sub:'pacman signing trust', col:2, group:'Repository config', kind:'infra', tags:['infra','default'], size:0.0,
    desc:'Ships the Veldmuis public keyring, trusted and revoked lists, and populates pacman-key on install.',
    why:'Both Veldmuis repos require signatures on packages and databases. Without this key, pacman rejects every Veldmuis package.',
@@ -456,22 +454,18 @@ const NODES = [
    verdict:'keep', deps:['bash','reflector']},
   {id:'veldmuis-lsb-release', label:'veldmuis-lsb-release', sub:'lsb_release shim', col:2, group:'Repository config', kind:'infra', tags:['infra','default'], size:0.0,
    desc:'Small shell implementation of lsb_release; provides and conflicts with lsb-release.',
-   why:'Required by veldmuis-release and by Steam. It is its own package mostly for identity/conflict reasons.',
-   impact:'lsb_release disappears; Steam loses a dependency.',
+   why:'Required by veldmuis-release. It is its own package mostly for identity/conflict reasons.',
+   impact:'lsb_release disappears and package metadata loses its lsb_release shim.',
    verdict:'review', deps:['sh']},
 
-  // ---------------- external bundles: live ----------------
-  {id:'live_plasma', label:'live Plasma session', sub:'installer GUI', col:3, group:'Live session', kind:'bundle', tags:['installer'], size:null,
-   desc:'Minimal Plasma packages listed directly in archiso/veldmuis/packages.x86_64.',
-   why:'Gives the live user a desktop, network applet, screen settings, a terminal and fonts so Calamares can run comfortably.',
-   impact:'The live image has no usable graphical installer session.',
+  {id:'live_plasma', label:'live session extras', sub:'support packages beyond the desktop', col:3, group:'Live session', kind:'bundle', tags:['installer'], size:null,
+   desc:'Support packages the live image adds on top of veldmuis-desktop and Calamares: zram and debug SSH support, plus the smaller optional apps (muis, dotfiles helper, both wallpaper plugins).',
+   why:'The live session is the desktop the image installs, so the browser, file manager and partition manager work before install. zram keeps memory pressure off the USB stick; openssh is present for debug builds and only enabled when a debug key is baked in.',
+   impact:'The live image loses its desktop, installer GUI, or live-session support tools.',
    verdict:'keep', deps:[],
    items:[
-     {name:'plasma-desktop', size:41.9, why:'Minimal Plasma shell for the live session.'},
-     {name:'plasma-nm', size:14.1, why:'Network applet; the live session needs Wi-Fi/Ethernet.'},
-     {name:'kscreen', size:3.7, why:'Screen resolution/arrangement in the live session.'},
-     {name:'konsole', size:10.4, why:'Terminal for live debugging and the installer launcher.'},
-     {name:'noto-fonts', size:106.8, why:'Readable UI fonts without pulling the full target font set.'}
+     {name:'zram-generator', size:null, why:'Compressed swap in RAM so memory pressure does not become extra USB writes.'},
+     {name:'openssh', size:6.8, why:'Present for debug builds; sshd is enabled only when VELDMUIS_DEBUG_SSH_PUBKEY is set.'}
    ]},
   {id:'live_fs_tools', label:'live filesystem tools', sub:'used by Calamares partition module', col:3, group:'Live session', kind:'bundle', tags:['installer'], size:null,
    desc:'Packages Calamares invokes directly while partitioning and formatting the target.',
@@ -495,7 +489,6 @@ const NODES = [
      {name:'mkinitcpio-archiso', size:0.0, why:'archiso initramfs hooks.'}
    ]},
 
-  // ---------------- external bundles: installer ----------------
   {id:'calamares_deps', label:'Calamares dependencies', sub:'runtime + build-only', col:3, group:'Installer runtime', kind:'bundle', tags:['installer'], size:null,
    desc:'The Qt/KDE libraries Calamares links at runtime, plus build-only packages from its makedepends.',
    why:'Calamares is a Qt 6 / KDE Frameworks application. The vendored build also needs boost, cmake, extra-cmake-modules, kpmcore and python at build time; those are not installed on the live system.',
@@ -525,17 +518,16 @@ const NODES = [
 
   {id:'installer_tools', label:'installer tools', sub:'config package dependencies', col:4, group:'Installer runtime', kind:'bundle', tags:['installer'], size:null,
    desc:'Direct dependencies of veldmuis-calamares-config beyond Calamares itself.',
-   why:'arch-install-scripts and bash run the phased bootstrap; gnupg initializes keyrings; reflector ranks Arch mirrors before the target install. All must exist in the live environment.',
-   impact:'The installer bootstrap cannot prepare mirrors, keyrings or the target root.',
+   why:'arch-install-scripts and bash run the phased bootstrap; gnupg initializes keyrings; reflector arrives through veldmuis-mirrorlist for the installed system and is not used during installation. All must exist in the live environment.',
+   impact:'The installer bootstrap cannot prepare keyrings or the target root.',
    verdict:'keep', deps:[],
    items:[
-     {name:'arch-install-scripts', size:0.1, why:'pacstrap and arch-chroot, invoked by the bootstrap.'},
+     {name:'arch-install-scripts', size:0.1, why:'arch-chroot and target-root helpers, invoked by the bootstrap.'},
      {name:'bash', size:9.6, why:'Shell for the bootstrap script and installer jobs.'},
      {name:'gnupg', size:10.4, why:'GPG operations for pacman keyring setup.'},
-     {name:'reflector', size:0.2, why:'Ranks Arch mirrors for the target install.'}
+     {name:'reflector', size:0.2, why:'Ranks Arch mirrors on the installed system; not used during the local-only install.'}
    ]},
 
-  // ---------------- external bundles: base ----------------
   {id:'base_platform', label:'base platform', sub:'kernel, firmware, network, filesystems', col:3, group:'Base system', kind:'bundle', tags:['default'], size:null,
    desc:'The Arch packages that make veldmuis-base a bootable, networked, installable system.',
    why:'Kernel + firmware + initramfs to boot, NetworkManager to get online, sudo for administration, and ext4/btrfs/xfs tools because Calamares allows those three root filesystems.',
@@ -565,7 +557,6 @@ const NODES = [
      {name:'polkit', size:2.0, why:'System-wide privilege authorization for the greeter and updater helper.'}
    ]},
 
-  // ---------------- external bundles: desktop ----------------
   {id:'kde_core', label:'KDE Plasma core', sub:'shell, settings, devices, power', col:3, group:'KDE desktop', kind:'bundle', tags:['default'], size:null,
    desc:'Plasma desktop/workspace and the KDE integration packages named by veldmuis-desktop-kde.',
    why:'Provides the desktop shell, settings app, screen management, lock screen, portal backend, network applet, Bluetooth integration, GTK config sync and power management.',
@@ -630,7 +621,6 @@ const NODES = [
      {name:'breeze-gtk', size:1.2, why:'Breeze widget theme for GTK apps.'}
    ]},
 
-  // ---------------- external bundles: common ----------------
   {id:'common_cli', label:'common CLI tools', sub:'git, ssh, archives, monitors', col:3, group:'Common tools', kind:'bundle', tags:['default'], size:null,
    desc:'The everyday command-line tools installed by veldmuis-common.',
    why:'A desktop user still needs git/ssh, download and archive tools, a small editor and process monitors. fuse2 is kept for AppImages that still link libfuse.so.2.',
@@ -659,7 +649,6 @@ const NODES = [
      {name:'noto-fonts-emoji', size:10.2, why:'Color emoji.'}
    ]},
 
-  // ---------------- external bundles: multimedia ----------------
   {id:'multimedia_stack', label:'PipeWire stack', sub:'audio + players', col:3, group:'Multimedia', kind:'bundle', tags:['default'], size:null,
    desc:'Audio server, session manager, Pulse compatibility, Plasma volume applet and the two default players.',
    why:'PipeWire is the modern Arch audio stack; Plasma PA is the volume applet; mpv and Strawberry are the default video/music players.',
@@ -674,7 +663,6 @@ const NODES = [
      {name:'pipewire-pulse', size:0.6, why:'PulseAudio compatibility layer.'}
    ]},
 
-  // ---------------- external bundles: runtime ----------------
   {id:'updater_runtime', label:'Skemer runtime', sub:'GTK3 + WebKitGTK', col:3, group:'Terminal + updater', kind:'bundle', tags:['default'], size:null,
    desc:'The GUI toolkit and privilege stack behind veldmuis-skemer.',
    why:'Skemer is a GTK3/WebKitGTK application. This edge is why WebKitGTK, gst-plugins-bad and libayatana-appindicator are in the default install. libalpm is pinned so the prebuilt binary matches pacman ABI.',
@@ -701,7 +689,6 @@ const NODES = [
      {name:'libsoup3', size:2.1, why:'Shared with Skemer.'}
    ]},
 
-  // ---------------- graphics ----------------
   {id:'bash', label:'bash', sub:'shell', col:3, group:'Repo tools', kind:'leaf', tags:['infra'], size:9.6,
    desc:'Bash shell.', why:'Used by Veldmuis scripts and required by veldmuis-mirrorlist, veldmuis-sync and veldmuis-dotfiles.', impact:'Scripts lose their shell.', verdict:'keep', deps:[]},
   {id:'pacman', label:'pacman', sub:'package manager', col:3, group:'Repo tools', kind:'leaf', tags:['infra'], size:5.0,
@@ -879,21 +866,10 @@ const NODES = [
      {name:'libxv', size:0.1, why:'X11 video extension used by nvidia-settings.'}
    ]},
 
-  // ---------------- optional app bundles ----------------
-  {id:'steam', label:'steam', sub:'optional game client', col:3, group:'Optional apps', kind:'pkg', tags:['optional'], size:19.5,
-   desc:'Steam client, selected independently on the Extras page.',
-   why:'Steam is its own checkbox. It can be installed without Lutris or Discord; it brings the 32-bit graphics/audio runtime and costs ~229 MiB incremental.',
-   impact:'Steam disappears. Lutris and Discord are unaffected.',
-   verdict:'optional', deps:[]},
-  {id:'lutris', label:'lutris', sub:'optional game launcher', col:3, group:'Optional apps', kind:'pkg', tags:['optional'], size:14.2,
-   desc:'Lutris game launcher, selected independently on the Extras page.',
-   why:'Lutris is its own checkbox. It can be installed without Steam or Discord; it costs ~109 MiB incremental with its Python/GObject dependencies.',
-   impact:'Lutris disappears. Steam and Discord are unaffected.',
-   verdict:'optional', deps:[]},
   {id:'discord', label:'discord', sub:'optional chat client', col:3, group:'Optional apps', kind:'pkg', tags:['optional'], size:13.0,
    desc:'Discord chat client, selected independently on the Extras page.',
-   why:'Discord is its own checkbox. It can be installed without Steam or Lutris; it costs ~13 MiB incremental.',
-   impact:'Discord disappears. Steam and Lutris are unaffected.',
+   why:'Discord is its own checkbox and is installed directly; it costs ~13 MiB incremental.',
+   impact:'Discord disappears. The other optional applications are unaffected.',
    verdict:'optional', deps:[]},
   {id:'torrent_app', label:'qBittorrent', sub:'downloads option', col:3, group:'Optional apps', kind:'bundle', tags:['optional'], size:null,
    desc:'The single application behind the qbittorrent Extras token.',
@@ -911,10 +887,10 @@ const NODES = [
    items:[
      {name:'syncthing', size:31.2, why:'Continuous file synchronization service.'}
    ]},
-  {id:'dev_apps', label:'development apps', sub:'VS Code + GitHub CLI (grouped)', col:3, group:'Optional apps', kind:'bundle', tags:['optional'], size:null,
-   desc:'Grouped development metapackage behind the code Extras token.',
-   why:'Selecting Visual Studio Code installs veldmuis-development, which depends on both code and github-cli. GitHub CLI does not have its own checkbox; it always comes with VS Code.',
-   impact:'The whole group disappears. There is no way to select VS Code alone from the installer.',
+  {id:'dev_apps', label:'development apps', sub:'VS Code + GitHub CLI (direct)', col:3, group:'Optional apps', kind:'bundle', tags:['optional'], size:null,
+   desc:'Packages behind the Visual Studio Code Extras token.',
+   why:'Selecting Visual Studio Code installs code and github-cli directly; there is no veldmuis-development metapackage. GitHub CLI does not have its own checkbox and always comes with VS Code.',
+   impact:'The VS Code selection disappears. There is no way to select VS Code alone from the installer.',
    verdict:'keep', deps:['code'],
    items:[
      {name:'code', size:770.8, why:'Visual Studio Code (proprietary build).'},
@@ -939,7 +915,6 @@ const NODES = [
    impact:'Codex disappears. opencode is unaffected.',
    verdict:'optional', deps:[]},
 
-  // ---------------- hotspots ----------------
   {id:'konsole', label:'konsole', sub:'default terminal', col:4, group:'Size hotspots', kind:'leaf', tags:['default'], size:10.4,
    desc:'KDE terminal emulator. Default TerminalApplication in kdeglobals and part of the live session.',
    why:'Small and already part of the KDE stack; it is the fallback when muis is not selected.',
@@ -958,7 +933,7 @@ const NODES = [
   {id:'code', label:'code', sub:'VS Code (proprietary)', col:4, group:'Size hotspots', kind:'leaf', tags:['optional'], size:770.8,
    desc:'Visual Studio Code, Arch extra package.',
    why:'Optional development app. It is not in the default install.',
-   impact:'Only selected development users are affected.',
+   impact:'Only users who select Visual Studio Code are affected.',
    verdict:'keep', deps:[]},
   {id:'nvidia_driver', label:'nvidia-580xx-utils', sub:'64-bit driver', col:4, group:'Size hotspots', kind:'leaf', tags:['nvidia','optional'], size:903.4,
    desc:'Main 580xx driver package: libGL/EGL/Vulkan, firmware, CUDA, VDPAU, nvidia-smi, tools.',
@@ -987,24 +962,302 @@ const NODES = [
    verdict:'keep', deps:[]}
 ];
 
-// Second pass: spread the optional groups, bundles and hotspots across columns
-// so the whole map fits on one readable screen.
+const PACKAGE_DATA_URL = 'https://raw.githubusercontent.com/bornmanr/veldmuis/main/docs/package-map.json';
+let PACKAGE_DATA = null;
+let PACKAGE_PKG_IDS = new Set();
+let PACKAGE_NODE_TARGETS = {};
+let PACKAGE_STATUS = 'bundled snapshot';
+let PACKAGE_GRAPHICS = null;
+let PACKAGE_GRAPHICS_DEFAULT = 'all-open-source';
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function cleanDepName(dep) {
+  return String(dep).replace(/\s+/g, ' ').replace(/([<>=].*)$/, '').trim();
+}
+
+function resolvePackageNode(name) {
+  const clean = cleanDepName(name);
+  if (PACKAGE_PKG_IDS.has(clean)) return clean;
+  if (PACKAGE_NODE_TARGETS[clean]) return PACKAGE_NODE_TARGETS[clean];
+  if (NODES.some(n => n.id === clean)) return clean;
+  return null;
+}
+
+function mergePackageData(data) {
+  if (!data || !data.packages || !data.repositories) return;
+  PACKAGE_DATA = data;
+  PACKAGE_GRAPHICS = data.installer && data.installer.graphics ? data.installer.graphics : null;
+  const graphicsChoices = Object.keys(PACKAGE_GRAPHICS || {});
+  PACKAGE_GRAPHICS_DEFAULT = graphicsChoices[0] || 'all-open-source';
+  const packages = data.packages;
+  const pkgIds = new Set(Object.keys(packages));
+  PACKAGE_PKG_IDS = pkgIds;
+  PACKAGE_NODE_TARGETS = {};
+  const nvidiaIds = new Set(data.nvidia_repository_packages || []);
+  const curatedNodes = NODES.map(n => ({...n, deps: n.deps ? [...n.deps] : [], items: n.items ? n.items.map(i => ({...i})) : undefined}));
+  const curatedById = new Map(curatedNodes.map(n => [n.id, n]));
+  const repoLikeGroups = ['Foundation','Default composition','Optional groups','Default updater','Repository config','Graphics add-on','Installer'];
+  const shouldDropCurated = n => {
+    if (n.kind === 'bundle' || n.kind === 'media' || n.kind === 'installer') return false;
+    if (pkgIds.has(n.id) || nvidiaIds.has(n.id)) return false;
+    if (n.id === 'installer_pkg_sets' || n.group === 'NVIDIA binaries') return false;
+    return repoLikeGroups.includes(n.group);
+  };
+  const packageTarget = {};
+  const bundleItems = new Map();
+  const addTarget = (name, id) => { if (name && !packageTarget[name]) packageTarget[name] = id; };
+  curatedNodes.forEach(n => {
+    if (n.kind === 'bundle' && n.items) {
+      bundleItems.set(n.id, new Map(n.items.map(it => [it.name, it])));
+      n.items.forEach(it => addTarget(it.name, n.id));
+      return;
+    }
+    if (!shouldDropCurated(n) && n.kind !== 'bundle' && n.kind !== 'media' && n.kind !== 'installer') {
+      addTarget(n.id, n.id);
+      addTarget(n.label, n.id);
+    }
+  });
+  const defaultPkgs = new Set();
+  const visitDefault = id => {
+    const name = cleanDepName(id);
+    if (!pkgIds.has(name) || defaultPkgs.has(name)) return;
+    defaultPkgs.add(name);
+    (packages[name].depends || []).forEach(visitDefault);
+  };
+  ((data.installer && data.installer.base) || []).forEach(visitDefault);
+  const autoNodes = new Map();
+  const ensureAutoNode = (name, ownerDefault) => {
+    const id = 'autodep:' + name;
+    if (!autoNodes.has(id)) {
+      autoNodes.set(id, {
+        id, label: name, sub: 'external Arch package', col: 6,
+        group: 'External dependencies', kind: 'leaf',
+        tags: [ownerDefault ? 'default' : 'optional'], size: null,
+        desc: name + ' is an Arch package required by the Veldmuis package set.',
+        why: 'Imported from PKGBUILD dependencies.',
+        impact: 'The dependent package is unavailable without it.',
+        verdict: 'keep', deps: []
+      });
+    }
+    PACKAGE_NODE_TARGETS[name] = id;
+    return id;
+  };
+  const resolveDep = (dep, preferred, ownerDefault) => {
+    const name = cleanDepName(dep);
+    if (!name) return null;
+    if (pkgIds.has(name)) return name;
+    const candidates = [];
+    const direct = curatedById.get(name);
+    if (direct && direct.kind !== 'bundle' && !shouldDropCurated(direct)) candidates.push(name);
+    if (packageTarget[name] && !candidates.includes(packageTarget[name])) candidates.push(packageTarget[name]);
+    bundleItems.forEach((items, bundleId) => {
+      if (items.has(name) && !candidates.includes(bundleId)) candidates.push(bundleId);
+    });
+    if (preferred && preferred.length) {
+      const hit = preferred.find(id => candidates.includes(id));
+      if (hit) return hit;
+    }
+    if (candidates.length) return candidates[0];
+    return ensureAutoNode(name, ownerDefault);
+  };
+  const repoOrder = [];
+  Object.keys(data.repositories).forEach(repo => (data.repositories[repo] || []).forEach(id => { if (pkgIds.has(id)) repoOrder.push(id); }));
+  pkgIds.forEach(id => { if (!repoOrder.includes(id)) repoOrder.push(id); });
+  const repoNodeMap = new Map();
+  repoOrder.forEach(id => {
+    const pkg = packages[id];
+    const curated = curatedById.get(id);
+    const isDefault = defaultPkgs.has(id);
+    const preferred = curated && curated.deps ? curated.deps : [];
+    const deps = [];
+    (pkg.depends || []).forEach(dep => {
+      const target = resolveDep(dep, preferred, isDefault);
+      if (target && !deps.includes(target)) deps.push(target);
+    });
+    if (curated && curated.deps) curated.deps.forEach(dep => { if (dep === 'installer_pkg_sets' && !deps.includes(dep)) deps.push(dep); });
+    const node = curated ? {...curated} : {
+      id, label: id, sub: pkg.repository, col: isDefault ? 2 : 3,
+      group: isDefault ? 'Default composition' : 'Optional groups',
+      kind: /metapackage/i.test(pkg.description || '') ? 'meta' : 'pkg',
+      tags: isDefault ? ['default'] : ['optional'], size: null,
+      desc: pkg.description || '', why: '', impact: '', verdict: 'keep'
+    };
+    node.id = id;
+    node.label = (curated && curated.label) || id;
+    node.sub = (curated && curated.sub) || pkg.repository;
+    node.desc = (curated && curated.desc) || pkg.description || '';
+    node.why = (curated && curated.why) || ('Provided by ' + pkg.repository + (pkg.version ? ' ' + pkg.version : '') + '.');
+    node.impact = (curated && curated.impact) || 'Removing it changes the installed package set.';
+    node.verdict = (curated && curated.verdict) || 'keep';
+    node.tags = (curated && curated.tags) || (isDefault ? ['default'] : ['optional']);
+    node.version = pkg.version || '';
+    node.deps = deps;
+    repoNodeMap.set(id, node);
+  });
+  const nextNodes = [];
+  curatedNodes.forEach(n => {
+    if (repoNodeMap.has(n.id)) {
+      nextNodes.push(repoNodeMap.get(n.id));
+      return;
+    }
+    if (pkgIds.has(n.id) || nvidiaIds.has(n.id)) return;
+    if (shouldDropCurated(n)) return;
+    nextNodes.push(n);
+  });
+  repoOrder.forEach(id => { if (!nextNodes.some(n => n.id === id)) nextNodes.push(repoNodeMap.get(id)); });
+  nvidiaIds.forEach(id => {
+    if (nextNodes.some(n => n.id === id)) return;
+    const curated = curatedById.get(id);
+    if (curated) {
+      nextNodes.push({...curated});
+      return;
+    }
+    nextNodes.push({
+      id, label: id, sub: 'vendored NVIDIA package', col: 4, group: 'NVIDIA binaries',
+      kind: 'nvidia', tags: ['nvidia','optional'], size: null,
+      desc: 'NVIDIA 580xx package built from the vendored recipes.',
+      why: 'Part of veldmuis-extra when the NVIDIA 580xx graphics option is selected.',
+      impact: 'The NVIDIA 580xx option loses this package.',
+      verdict: 'optional', deps: []
+    });
+  });
+  const nodeById = new Map(nextNodes.map(n => [n.id, n]));
+  const installerNode = nodeById.get('installer_pkg_sets');
+  if (installerNode) {
+    const baseTargets = [];
+    ((data.installer && data.installer.base) || []).forEach(dep => {
+      const target = resolveDep(dep, [], true);
+      if (target && !baseTargets.includes(target)) baseTargets.push(target);
+    });
+    ['graphics_choice','extras_choice'].forEach(id => { if (!baseTargets.includes(id)) baseTargets.push(id); });
+    installerNode.deps = baseTargets;
+  }
+  const extrasNode = nodeById.get('extras_choice');
+  const extras = (data.installer && data.installer.extras) || {};
+  const extraTokens = Object.keys(extras);
+  const extraTargets = [];
+  const extraTargetHints = {
+    discord: 'discord', qbittorrent: 'torrent_app', syncthing: 'sync_app',
+    code: 'dev_apps', dotfiles: 'dotfiles_app', muis: 'veldmuis-muis',
+    'video-wallpaper': 'veldmuis-video-wallpaper', 'wallpaper-engine': 'veldmuis-wallpaper-engine',
+    opencode: 'opencode', codex: 'openai-codex'
+  };
+  extraTokens.forEach(token => {
+    const info = extras[token] || {};
+    const tokenPackages = info.packages || [];
+    let target = null;
+    if (tokenPackages.length === 1 && pkgIds.has(tokenPackages[0])) target = tokenPackages[0];
+    if (!target && extraTargetHints[token] && nodeById.has(extraTargetHints[token])) target = extraTargetHints[token];
+    if (!target) {
+      tokenPackages.forEach(name => {
+        if (target) return;
+        if (pkgIds.has(name)) target = name;
+        else if (nodeById.has(name)) target = name;
+        else if (packageTarget[name] && nodeById.has(packageTarget[name])) target = packageTarget[name];
+        else {
+          const resolved = resolveDep(name, [], false);
+          if (resolved && (nodeById.has(resolved) || autoNodes.has(resolved))) target = resolved;
+        }
+      });
+    }
+    if (target && !nodeById.has(target) && !autoNodes.has(target)) target = null;
+    if (!target) {
+      const id = 'extra:' + token;
+      const items = tokenPackages.map(name => {
+        let existing = null;
+        curatedNodes.forEach(n => { if (n.items) { const hit = n.items.find(it => it.name === name); if (hit) existing = hit; } });
+        return existing ? {...existing} : {name, size: null, why: 'Installed by the ' + (info.title || token) + ' Extras row.'};
+      });
+      const bundle = {
+        id, label: token, sub: info.title || token, col: 5, group: 'Optional apps',
+        kind: 'bundle', tags: ['optional'], size: null,
+        desc: info.description || '', why: 'Installed from the Extras page.', impact: 'Optional feature disappears.',
+        verdict: 'keep', deps: [], items
+      };
+      nextNodes.push(bundle);
+      nodeById.set(id, bundle);
+      target = id;
+    }
+    const targetNode = nodeById.get(target);
+    if (targetNode && targetNode.kind === 'bundle' && targetNode.items) {
+      const oldItems = new Map(((curatedById.get(target) && curatedById.get(target).items) || []).map(it => [it.name, it]));
+      targetNode.items = tokenPackages.map(name => oldItems.get(name) || {name, size: null, why: 'Installed by the ' + (info.title || token) + ' Extras row.'});
+    }
+    if (target && !extraTargets.includes(target)) extraTargets.push(target);
+  });
+  if (extrasNode) {
+    if (extraTokens.length) {
+      extrasNode.sub = extraTokens.length + ' independent checkboxes';
+      extrasNode.desc = 'Calamares packagechooserq page for ' + extraTokens.map(t => (extras[t] && extras[t].title) || t).join(', ') + '.';
+      extrasNode.deps = extraTargets;
+    }
+  }
+  const graphics = (data.installer && data.installer.graphics) || {};
+  const graphicsTargets = [];
+  Object.keys(graphics).forEach(choice => {
+    ((graphics[choice] && graphics[choice].packages) || []).forEach(name => {
+      const target = pkgIds.has(name) ? name : resolveDep(name, [], false);
+      if (target && !graphicsTargets.includes(target)) graphicsTargets.push(target);
+    });
+  });
+  const graphicsNode = nodeById.get('graphics_choice');
+  if (graphicsNode && graphicsTargets.length) graphicsNode.deps = graphicsTargets;
+  const liveNode = nodeById.get('iso');
+  const live = data.live || {};
+  const livePackages = (live.bootstrap || []).concat(live.packages || []);
+  if (liveNode && livePackages.length) {
+    const preferred = liveNode.deps || [];
+    const liveTargets = [];
+    livePackages.forEach(name => {
+      const target = resolveDep(name, preferred, true);
+      if (target && !liveTargets.includes(target)) liveTargets.push(target);
+    });
+    liveNode.deps = liveTargets;
+  }
+  autoNodes.forEach(node => nextNodes.push(node));
+  PACKAGE_NODE_TARGETS = Object.assign(PACKAGE_NODE_TARGETS, packageTarget);
+  NODES.length = 0;
+  NODES.push(...nextNodes);
+  const gpuSelectEl = document.getElementById('gpuSelect');
+  if (gpuSelectEl && PACKAGE_GRAPHICS) {
+    gpuSelectEl.innerHTML = Object.keys(PACKAGE_GRAPHICS).map((choice, index) =>
+      '<button class="chip' + (index === 0 ? ' on' : '') + '" data-gpu="' + escapeHtml(choice) + '">' + escapeHtml(PACKAGE_GRAPHICS[choice].title || choice) + '</button>'
+    ).join('');
+  }
+}
+
+async function loadPackageData() {
+  try {
+    const response = await fetch(PACKAGE_DATA_URL, {cache: 'no-store'});
+    if (!response.ok) throw new Error('Package map data unavailable');
+    const data = await response.json();
+    if (!data || data.schema_version !== 1) throw new Error('Unsupported package map data');
+    mergePackageData(data);
+    PACKAGE_STATUS = 'live from veldmuis main';
+  } catch {
+    PACKAGE_STATUS = 'bundled snapshot';
+  }
+}
+
+async function boot() {
+  await loadPackageData();
 const COL_OVERRIDE = {
-  'veldmuis-sync':3,'veldmuis-development':3,
-  'veldmuis-dotfiles':3,'veldmuis-muis':3,'veldmuis-nvidia-legacy':3,
+  'veldmuis-sync':3,'veldmuis-dotfiles':3,'veldmuis-muis':3,
+  'veldmuis-video-wallpaper':3,'veldmuis-wallpaper-engine':3,'veldmuis-nvidia-legacy':3,
   'veldmuis-keyring':3,'veldmuis-mirrorlist':3,'veldmuis-lsb-release':3,
   'gfx_all':3,'gfx_amd':3,'gfx_intel':3,'gfx_nvidia_oss':3,'nvidia_pkgset':3,'nvidia_toolchain':3,
   'live_plasma':4,'live_fs_tools':4,'live_microcode':4,'calamares_deps':4,'base_platform':4,
   'login_manager':4,'common_cli':4,'font_stack':4,'multimedia_stack':4,'updater_runtime':4,'terminal_runtime':4,
-  'kde_core':5,'kde_apps':5,'breeze_theme':5,'steam':5,'lutris':5,'discord':5,'torrent_app':5,'sync_app':5,
+  'kde_core':5,'kde_apps':5,'breeze_theme':5,'discord':5,'torrent_app':5,'sync_app':5,
   'dev_apps':5,'dotfiles_app':5,'opencode':5,'openai-codex':5,
   'konsole':6,'firefox':6,'webkit':6,'code':6,'nvidia_driver':6,
   'nvidia_dkms':6,'linux_headers':6,'linux_firmware':6,'noto_fonts':6
 };
 NODES.forEach(n => { if (COL_OVERRIDE[n.id] !== undefined) n.col = COL_OVERRIDE[n.id]; });
 
-// External Arch packages: every package listed by an external bundle becomes its own
-// block, laid out in dedicated columns to the right of the Veldmuis repository nodes.
 const EXT_COL_START = 7;
 const EXT_COLS = 7;
 const EXT_H = 32;
@@ -1032,7 +1285,6 @@ NODES.filter(n => n.kind === 'bundle' && n.items && n.items.length).forEach(b =>
   });
   extByBundle.set(b.id, children);
 });
-// Keep each bundle block directly above the package blocks it expands into.
 const nodesWithExternal = [];
 NODES.forEach(n => {
   nodesWithExternal.push(n);
@@ -1044,20 +1296,19 @@ NODES.push(...nodesWithExternal);
 
 NODE_BY_ID = Object.fromEntries(NODES.map(n => [n.id, n]));
 
-// Build reverse dependency map.
 NODES.forEach(n => { n.requiredBy = []; });
 NODES.forEach(n => (n.deps || []).forEach(d => {
   if (NODE_BY_ID[d]) NODE_BY_ID[d].requiredBy.push(n.id);
 }));
 
-// Edge style overrides.
 const EDGE_STYLE = {
-  'iso->calamares_config':'iso','iso->veldmuis-base':'iso','iso->veldmuis-release':'iso','iso->veldmuis-branding':'iso',
+  'iso->veldmuis-calamares-config':'iso','iso->veldmuis-base':'iso','iso->veldmuis-release':'iso','iso->veldmuis-branding':'iso',
   'iso->veldmuis-displaymanager':'iso','iso->live_plasma':'iso','iso->live_fs_tools':'iso','iso->live_microcode':'iso',
   'installer_pkg_sets->veldmuis-desktop':'install','installer_pkg_sets->graphics_choice':'install','installer_pkg_sets->extras_choice':'install',
   'graphics_choice->gfx_all':'install','graphics_choice->gfx_amd':'install','graphics_choice->gfx_intel':'install','graphics_choice->gfx_nvidia_oss':'install','graphics_choice->veldmuis-nvidia-legacy':'install',
-  'extras_choice->steam':'install','extras_choice->lutris':'install','extras_choice->discord':'install','extras_choice->torrent_app':'install','extras_choice->sync_app':'install',
+  'extras_choice->discord':'install','extras_choice->torrent_app':'install','extras_choice->sync_app':'install',
   'extras_choice->dev_apps':'install','extras_choice->dotfiles_app':'install','extras_choice->veldmuis-muis':'install',
+  'extras_choice->veldmuis-video-wallpaper':'install','extras_choice->veldmuis-wallpaper-engine':'install',
   'extras_choice->opencode':'install','extras_choice->openai-codex':'install',
   'nvidia_pkgset->nvidia_toolchain':'build','nvidia_dkms->linux_headers':'build','nvidia_toolchain->linux_headers':'build',
   'updater_runtime->webkit':'shared','terminal_runtime->webkit':'shared','veldmuis-sync->firefox':'shared'
@@ -1066,11 +1317,11 @@ const EDGE_STYLE = {
 const DEFAULT_IDS = new Set([
   'veldmuis-desktop','veldmuis-base','veldmuis-release','veldmuis-keyring','veldmuis-mirrorlist','veldmuis-lsb-release',
   'veldmuis-common','veldmuis-boot','veldmuis-displaymanager','veldmuis-desktop-kde','veldmuis-multimedia','veldmuis-branding','veldmuis-skemer',
-  'veldmuis-sync','veldmuis-development','veldmuis-dotfiles','veldmuis-muis',
+  'veldmuis-sync','veldmuis-dotfiles','veldmuis-muis','veldmuis-video-wallpaper','veldmuis-wallpaper-engine',
   'konsole','firefox','webkit','code','nvidia_driver','nvidia_dkms','linux_headers','linux_firmware','noto_fonts'
 ]);
 const INSTALLER_IDS = new Set([
-  'iso','bootstrap_packages','calamares','calamares_config','installer_pkg_sets','graphics_choice','extras_choice'
+  'iso','bootstrap_packages','calamares','veldmuis-calamares-config','installer_pkg_sets','graphics_choice','extras_choice'
 ]);
 const GRAPHICS_PROFILES = {
   'all-open-source': ['graphics_choice','mesa','vulkan-intel','lib32-vulkan-intel','intel-media-driver','libva-intel-driver','vulkan-radeon','lib32-vulkan-radeon','vulkan-nouveau','lib32-vulkan-nouveau'],
@@ -1082,7 +1333,7 @@ const GRAPHICS_PROFILES = {
 const GRAPH_IDS = new Set([
   'veldmuis-desktop','veldmuis-base','veldmuis-release','veldmuis-keyring','veldmuis-mirrorlist','veldmuis-lsb-release',
   'veldmuis-common','veldmuis-boot','veldmuis-displaymanager','veldmuis-desktop-kde','veldmuis-multimedia','veldmuis-branding','veldmuis-skemer',
-  'veldmuis-sync','veldmuis-development','veldmuis-dotfiles','veldmuis-muis','veldmuis-nvidia-legacy',
+  'veldmuis-sync','veldmuis-dotfiles','veldmuis-muis','veldmuis-video-wallpaper','veldmuis-wallpaper-engine','veldmuis-nvidia-legacy',
   'calamares','veldmuis-calamares-config',
   'nvidia-580xx-utils','lib32-nvidia-580xx-utils','nvidia-580xx-dkms','opencl-nvidia-580xx','lib32-opencl-nvidia-580xx','nvidia-580xx-settings','libxnvctrl-580xx',
   'mesa','vulkan-intel','lib32-vulkan-intel','intel-media-driver','libva-intel-driver','vulkan-radeon','lib32-vulkan-radeon','vulkan-nouveau','lib32-vulkan-nouveau',
@@ -1095,7 +1346,44 @@ const GPU_META = {
   'nvidia-open-source': {label:'NVIDIA Nouveau', stats:'3 packages · Mesa + Nouveau', note:'Nouveau only: Mesa and Nouveau Vulkan. For newer NVIDIA cards without the 580xx DKMS stack.', packages:'mesa · vulkan-nouveau · lib32-vulkan-nouveau'},
   'nvidia-580xx-dkms': {label:'NVIDIA 580xx legacy', stats:'69 packages · 2.32 GiB', note:'580xx only: proprietary driver, DKMS module and the compiler/header toolchain. For older NVIDIA cards; a modern card does not install this set.', packages:'nvidia-580xx-utils · lib32-nvidia-580xx-utils · nvidia-580xx-dkms · opencl-nvidia-580xx · lib32-opencl-nvidia-580xx · nvidia-580xx-settings · libxnvctrl-580xx'}
 };
-let currentView = 'default', gpuProfile = 'all-open-source';
+if (PACKAGE_GRAPHICS) {
+  const dynamicProfiles = {};
+  const dynamicMeta = {};
+  const expandIds = (ids) => {
+    const out = [];
+    const add = (id) => {
+      if (!id || out.includes(id)) return;
+      const node = NODE_BY_ID[id];
+      if (!node) return;
+      out.push(id);
+      (node.deps || []).forEach(dep => add(dep));
+    };
+    ids.forEach(add);
+    return out;
+  };
+  Object.keys(PACKAGE_GRAPHICS).forEach(choice => {
+    const info = PACKAGE_GRAPHICS[choice] || {};
+    const targets = [];
+    (info.packages || []).forEach(name => {
+      const target = resolvePackageNode(name);
+      if (target && !targets.includes(target)) targets.push(target);
+    });
+    dynamicProfiles[choice] = ['graphics_choice'].concat(expandIds(targets).filter(id => id !== 'graphics_choice'));
+    dynamicMeta[choice] = {
+      label: info.title || choice,
+      stats: (info.packages || []).length + ' packages',
+      note: info.description || '',
+      packages: (info.packages || []).join(' · ')
+    };
+  });
+  Object.keys(GRAPHICS_PROFILES).forEach(key => { if (!dynamicProfiles[key]) delete GRAPHICS_PROFILES[key]; });
+  Object.keys(GPU_META).forEach(key => { if (!dynamicMeta[key]) delete GPU_META[key]; });
+  Object.keys(dynamicProfiles).forEach(key => {
+    GRAPHICS_PROFILES[key] = dynamicProfiles[key];
+    GPU_META[key] = dynamicMeta[key];
+  });
+}
+let currentView = 'default', gpuProfile = PACKAGE_GRAPHICS_DEFAULT;
 function hasTag(n, tag) {
   return (n.tags || []).includes(tag);
 }
@@ -1111,8 +1399,6 @@ function visibleNodes() {
       (!hasTag(n, 'nvidia') || DEFAULT_IDS.has(n.id))
     );
   }
-  // A size hotspot and an external package block can describe the same package.
-  // Keep the hotspot and drop the duplicate block so each package appears once.
   const hotspots = new Set(vis.filter(n => n.kind === 'leaf' && DEFAULT_IDS.has(n.id)).map(n => n.label));
   return vis.filter(n => !(n.kind === 'ext' && hotspots.has(n.label)));
 }
@@ -1157,7 +1443,6 @@ const edgeLayer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
 const headerLayer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
 viewport.append(edgeLayer, headerLayer, nodeLayer);
 
-// headers
 (function drawHeaders() {
   const seen = new Set();
   NODES.forEach(n => {
@@ -1174,7 +1459,7 @@ viewport.append(edgeLayer, headerLayer, nodeLayer);
 })();
 
 function fmt(mib) {
-  if (mib === null || mib === undefined) return '';
+  if (mib === null || mib === undefined) return 'n/a';
   if (mib >= 1024) return (mib / 1024).toFixed(2) + ' GiB';
   return mib.toFixed(1) + ' MiB';
 }
@@ -1282,7 +1567,6 @@ function fit() {
 fit();
 window.addEventListener('resize', () => fit());
 
-// pan / zoom
 let dragging = false, sx = 0, sy = 0, stx = 0, sty = 0;
 svg.addEventListener('pointerdown', e => {
   if (e.target.closest('.node')) return;
@@ -1311,7 +1595,6 @@ document.getElementById('zin').onclick = () => { userAdjusted = true; scale = Ma
 document.getElementById('zout').onclick = () => { userAdjusted = true; scale = Math.max(0.25, scale / 1.18); apply(); };
 document.getElementById('zfit').onclick = () => { userAdjusted = false; fit(); };
 
-// highlighting / selection
 let selected = null;
 function hover(id, on) {
   if (selected) return;
@@ -1370,8 +1653,8 @@ function updateViewChrome() {
   const extCount = visibleNodes().filter(n => n.kind === 'ext').length;
   if (currentView === 'default') {
     gpuSelect.hidden = true;
-    stats.textContent = '20 repo packages · ' + extCount + ' external Arch packages';
-    note.innerHTML = '<strong>Default install.</strong> Greyed packages are optional and are not installed unless selected during install. Blue blocks are the external Arch packages each bundle installs; the Size hotspots column calls out the largest packages. Graphics drivers are a separate choice in the Graphics view.';
+    stats.textContent = (PACKAGE_PKG_IDS.size || 21) + ' repo packages · ' + extCount + ' external Arch packages';
+    note.innerHTML = '<strong>Default install.</strong> Greyed packages are optional and are not installed unless selected during install. Blue blocks are the external Arch packages each bundle installs; the Size hotspots column calls out the largest packages. Graphics drivers are a separate choice in the Graphics view. Sizes are approximate installed footprints; n/a marks packages without a recorded size. Package data: ' + PACKAGE_STATUS + '.';
   } else if (currentView === 'installer') {
     gpuSelect.hidden = true;
     stats.textContent = 'Live ISO only · Calamares installer stack · ' + extCount + ' external Arch packages';
@@ -1507,6 +1790,7 @@ function select(id) {
   html += '</div>';
   html += '<p class="desc">' + n.desc + '</p>';
   html += '<div class="statgrid">';
+  if (n.version) html += '<div class="stat"><b>' + escapeHtml(n.version) + '</b><span>package version</span></div>';
   if (n.size !== null && n.size !== undefined) html += '<div class="stat"><b>' + fmt(n.size) + '</b><span>branch / installed footprint</span></div>';
   if (n.items) html += '<div class="stat"><b>' + n.items.length + '</b><span>packages in bundle</span></div>';
   html += '<div class="stat"><b>' + dep.length + '</b><span>direct package dependencies</span></div>';
@@ -1551,7 +1835,6 @@ document.getElementById('map').addEventListener('click', e => {
   if (!userAdjusted) fit();
 });
 
-// search
 const search = document.getElementById('search');
 let matches = new Set();
 function runSearch() {
@@ -1571,7 +1854,6 @@ search.addEventListener('keydown', e => {
   if (e.key === 'Enter' && matches.size) { e.preventDefault(); select(matches.values().next().value); }
 });
 
-// view tabs
 document.getElementById('viewtabs').addEventListener('click', e => {
   const button = e.target.closest('[data-view]');
   if (button) setView(button.dataset.view);
@@ -1590,7 +1872,6 @@ document.getElementById('gpuSelect').addEventListener('click', e => {
   relayout();
 });
 
-// inventory
 function buildInventory() {
   const map = new Map();
   const push = (name, layer, why, size, build, opt) => {
@@ -1627,7 +1908,6 @@ function renderInventory(filter = '') {
 renderInventory();
 document.getElementById('invSearch').addEventListener('input', e => renderInventory(e.target.value));
 
-// modals
 function closeAll() { document.querySelectorAll('.overlay').forEach(o => o.classList.remove('open')); }
 document.getElementById('btnInventory').onclick = () => document.getElementById('inventoryOverlay').classList.add('open');
 document.querySelectorAll('.closeModal').forEach(b => b.onclick = closeAll);
@@ -1635,7 +1915,9 @@ document.querySelectorAll('.overlay').forEach(o => o.addEventListener('click', e
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAll(); });
 
 setView('default');
+}
 
+boot();
 </script>
 </body>
 </html>
