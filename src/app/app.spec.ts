@@ -248,7 +248,7 @@ describe('App', () => {
     expect(compiled.textContent).toContain('Stable');
   });
 
-  it('should use the immutable network installer channel when available', async () => {
+  it('should use the immutable installer channel when available', async () => {
     vi.spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce({
         ok: true,
@@ -263,17 +263,17 @@ describe('App', () => {
           release_tag: '2026.07',
           published_at: '2026-07-01T19:18:07Z',
           iso: {
-            name: 'veldmuis-2026.07-network-x86_64.iso',
-            url: 'https://downloads.veldmuislinux.org/iso/releases/2026.07/veldmuis-2026.07-network-x86_64.iso',
-            bytes: 2433222656,
+            name: 'veldmuis-2026.07-x86_64.iso',
+            url: 'https://downloads.veldmuislinux.org/iso/releases/2026.07/veldmuis-2026.07-x86_64.iso',
+            bytes: 5031321600,
             sha256: 'a'.repeat(64),
             checksum_url:
-              'https://downloads.veldmuislinux.org/iso/releases/2026.07/veldmuis-2026.07-network-x86_64.iso.sha256',
+              'https://downloads.veldmuislinux.org/iso/releases/2026.07/veldmuis-2026.07-x86_64.iso.sha256',
           },
           manifest: {
-            url: 'https://downloads.veldmuislinux.org/iso/releases/2026.07/veldmuis-2026.07-network-x86_64.manifest.txt',
+            url: 'https://downloads.veldmuislinux.org/iso/releases/2026.07/veldmuis-2026.07-x86_64.manifest.txt',
             signature_url:
-              'https://downloads.veldmuislinux.org/iso/releases/2026.07/veldmuis-2026.07-network-x86_64.manifest.txt.sig',
+              'https://downloads.veldmuislinux.org/iso/releases/2026.07/veldmuis-2026.07-x86_64.manifest.txt.sig',
           },
         }),
       } as Response);
@@ -299,7 +299,7 @@ describe('App', () => {
     expect(primaryAction.textContent).toContain('Download ISO');
     expect(primaryAction.textContent).toContain('GB');
     expect(primaryAction.getAttribute('href')).toContain(
-      '/releases/2026.07/veldmuis-2026.07-network-x86_64.iso',
+      '/releases/2026.07/veldmuis-2026.07-x86_64.iso',
     );
     expect(secondaryAction.textContent).toContain('Download SHA256');
     expect(secondaryAction.getAttribute('href')).toBe(
@@ -307,7 +307,7 @@ describe('App', () => {
     );
     expect(sha256Link.textContent).toContain('SHA256');
     expect(sha256Link.getAttribute('href')).toContain(
-      '/releases/2026.07/veldmuis-2026.07-network-x86_64.iso.sha256',
+      '/releases/2026.07/veldmuis-2026.07-x86_64.iso.sha256',
     );
     expect(releaseLink.textContent).toContain('View Release');
     expect(releaseLink.getAttribute('href')).toBe(
@@ -401,7 +401,7 @@ describe('App', () => {
       '.release-actions-row .release-action:nth-child(1)',
     ) as HTMLAnchorElement;
 
-    expect(compiled.querySelector('.release-version')?.textContent).toContain('2026.08');
+    expect(compiled.querySelector('.release-version')?.textContent).toContain('2026.12.16');
     expect(primaryAction.getAttribute('href')).toBe(
       'https://github.com/bornmanr/veldmuis/releases',
     );
