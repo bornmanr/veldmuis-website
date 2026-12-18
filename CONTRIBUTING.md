@@ -22,9 +22,11 @@ The maintainer is the only merge authority.
 
 ## Code And Configuration Style
 
-Do not add comments to code or configuration files unless they are required
-for tooling, licensing, or generated-file syntax. Put explanations and
-rationale in markdown documentation instead.
+Keep comments brief and structural. Short section-header comments that label a
+block are fine. Do not write explanatory, narrative, or rationale comments in
+code or configuration files; put that context in markdown documentation
+instead. Keep only comments required for tooling, licensing, or generated-file
+syntax.
 
 The package map reads generated package data from
 `veldmuis/docs/package-map.json` at runtime. Regenerate that file in the

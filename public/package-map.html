@@ -319,6 +319,7 @@ const NODES = [
   {id:'iso', label:'archiso live profile', sub:'UEFI offline install media', col:0, group:'Live media', kind:'media', tags:['installer'], size:null,
    desc:'The archiso profile in archiso/veldmuis. Builds the live ISO with the same KDE Plasma desktop it installs, Calamares, and the smaller optional applications.',
    why:'The live image embeds veldmuis-core, veldmuis-extra, and a signed veldmuis-offline Arch package closure under /opt/veldmuis/repo. The installer resolves every package from those local repositories and needs no network. The live session uses a 4 GiB writable overlay, zram, and disabled indexing and auto-mounting.',
+  // ---------------- live media / installer ----------------
    impact:'Core product output. Removing it removes the way Veldmuis is installed.',
    verdict:'keep', deps:['bootstrap_packages','veldmuis-calamares-config','veldmuis-desktop','live_plasma','live_fs_tools','live_microcode']},
   {id:'bootstrap_packages', label:'bootstrap packages', sub:'arch-install-scripts + base', col:0, group:'Live media', kind:'bundle', tags:['installer'], size:null,
@@ -346,6 +347,7 @@ const NODES = [
    impact:'The installer would have no package policy.',
    verdict:'keep', deps:['veldmuis-desktop','graphics_choice','extras_choice']},
 
+  // ---------------- entry points ----------------
   {id:'veldmuis-desktop', label:'veldmuis-desktop', sub:'top-level install target', col:1, group:'Install target', kind:'meta', tags:['default'], size:4412.6,
    desc:'The default install target. A pure metapackage: its dependency list is the product.',
    why:'Gives Calamares, docs and users one name for a complete desktop. Pulls common, boot, display manager, KDE, multimedia and branding. Roughly 758 packages / 4.31 GiB installed before the selected graphics set.',
@@ -362,6 +364,7 @@ const NODES = [
    impact:'Optional applications would have no install path except manual pacman.',
    verdict:'keep', deps:['discord','torrent_app','sync_app','dev_apps','dotfiles_app','veldmuis-muis','veldmuis-video-wallpaper','veldmuis-wallpaper-engine','opencode','openai-codex']},
 
+  // ---------------- foundation ----------------
   {id:'veldmuis-base', label:'veldmuis-base', sub:'minimal bootable base', col:1, group:'Foundation', kind:'meta', tags:['default'], size:1259.1,
    desc:'Minimal bootable, networked Veldmuis base: kernel, firmware, initramfs, NetworkManager, sudo, filesystem tools and release files.',
    why:'Everything else builds on it. Carries the release/keyring/mirror stack so a base install can already use the Veldmuis repositories.',
@@ -373,6 +376,7 @@ const NODES = [
    impact:'Veldmuis repositories disappear from pacman, so updates and package installs fail.',
    verdict:'keep', deps:['veldmuis-keyring','veldmuis-mirrorlist','veldmuis-lsb-release','filesystem']},
 
+  // ---------------- composition ----------------
   {id:'veldmuis-common', label:'veldmuis-common', sub:'CLI, terminal, updater', col:2, group:'Default composition', kind:'meta', tags:['default'], size:263.9,
    desc:'Common user-facing tools: git/ssh/curl/wget/zip, editors, monitors, Noto fonts, bash-completion, Konsole and the Skemer updater.',
    why:'The baseline a user expects after first boot. It is also the only default-path package that pulls WebKitGTK, through Skemer. Bash is the login shell set by Calamares.',
@@ -404,12 +408,14 @@ const NODES = [
    impact:'The desktop falls back to stock Breeze and Arch defaults.',
    verdict:'keep', deps:['breeze_theme']},
 
+  // ---------------- updater ----------------
   {id:'veldmuis-skemer', label:'veldmuis-skemer', sub:'default updater (WebKit GTK app)', col:2, group:'Default updater', kind:'pkg', tags:['default'], size:189.3,
    desc:'Prebuilt signed Skemer release plus privileged helper, D-Bus/polkit service, autostart entry and the veldmuis-update alias.',
    why:'Default GUI updater. It is a GTK3/WebKitGTK app, so it is the reason the default install ships WebKit at all: 189 MiB incremental, 17 packages.',
    impact:'Users lose the GUI update manager; veldmuis-muis would then pull the same WebKit stack on its own.',
    verdict:'review', deps:['updater_runtime']},
 
+  // ---------------- optional groups ----------------
   {id:'veldmuis-sync', label:'veldmuis-sync', sub:'Syncthing integration', col:2, group:'Optional groups', kind:'pkg', tags:['optional'], size:31.2,
    desc:'Syncthing user service, setup helper, localhost alias and a Firefox bookmark for the Syncthing UI.',
    why:'Opt-in file sync. Firefox is already in the default KDE set, so the incremental cost is just Syncthing at ~31 MiB.',
@@ -436,12 +442,14 @@ const NODES = [
    impact:'Optional Wallpaper Engine wallpapers disappear.',
    verdict:'optional', deps:[]},
 
+  // ---------------- graphics add-on ----------------
   {id:'veldmuis-nvidia-legacy', label:'veldmuis-nvidia-legacy', sub:'580xx metapackage', col:2, group:'Graphics add-on', kind:'nvidia', tags:['nvidia','optional'], size:2377.7,
    desc:'Metapackage for the vendored NVIDIA 580xx runtime. Installed only when the Graphics page selects nvidia-580xx-dkms.',
    why:'Adds seven 580xx binary packages, DKMS, linux-headers and a compiler toolchain so the kernel module rebuilds on every kernel update. ~2.32 GiB across 69 packages: the largest branch in the repository by far.',
    impact:'No 580xx support for older NVIDIA cards. Everything else is unaffected.',
    verdict:'optional', deps:['nvidia-580xx-dkms','nvidia-580xx-utils','opencl-nvidia-580xx','lib32-nvidia-580xx-utils','lib32-opencl-nvidia-580xx','nvidia-580xx-settings','nvidia_toolchain']},
 
+  // ---------------- repo config ----------------
   {id:'veldmuis-keyring', label:'veldmuis-keyring', sub:'pacman signing trust', col:2, group:'Repository config', kind:'infra', tags:['infra','default'], size:0.0,
    desc:'Ships the Veldmuis public keyring, trusted and revoked lists, and populates pacman-key on install.',
    why:'Both Veldmuis repos require signatures on packages and databases. Without this key, pacman rejects every Veldmuis package.',
@@ -462,6 +470,7 @@ const NODES = [
    desc:'Support packages the live image adds on top of veldmuis-desktop and Calamares: zram and debug SSH support, plus the smaller optional apps (muis, dotfiles helper, both wallpaper plugins).',
    why:'The live session is the desktop the image installs, so the browser, file manager and partition manager work before install. zram keeps memory pressure off the USB stick; openssh is present for debug builds and only enabled when a debug key is baked in.',
    impact:'The live image loses its desktop, installer GUI, or live-session support tools.',
+  // ---------------- external bundles: live ----------------
    verdict:'keep', deps:[],
    items:[
      {name:'zram-generator', size:null, why:'Compressed swap in RAM so memory pressure does not become extra USB writes.'},
@@ -489,6 +498,7 @@ const NODES = [
      {name:'mkinitcpio-archiso', size:0.0, why:'archiso initramfs hooks.'}
    ]},
 
+  // ---------------- external bundles: installer ----------------
   {id:'calamares_deps', label:'Calamares dependencies', sub:'runtime + build-only', col:3, group:'Installer runtime', kind:'bundle', tags:['installer'], size:null,
    desc:'The Qt/KDE libraries Calamares links at runtime, plus build-only packages from its makedepends.',
    why:'Calamares is a Qt 6 / KDE Frameworks application. The vendored build also needs boost, cmake, extra-cmake-modules, kpmcore and python at build time; those are not installed on the live system.',
@@ -528,6 +538,7 @@ const NODES = [
      {name:'reflector', size:0.2, why:'Ranks Arch mirrors on the installed system; not used during the local-only install.'}
    ]},
 
+  // ---------------- external bundles: base ----------------
   {id:'base_platform', label:'base platform', sub:'kernel, firmware, network, filesystems', col:3, group:'Base system', kind:'bundle', tags:['default'], size:null,
    desc:'The Arch packages that make veldmuis-base a bootable, networked, installable system.',
    why:'Kernel + firmware + initramfs to boot, NetworkManager to get online, sudo for administration, and ext4/btrfs/xfs tools because Calamares allows those three root filesystems.',
@@ -557,6 +568,7 @@ const NODES = [
      {name:'polkit', size:2.0, why:'System-wide privilege authorization for the greeter and updater helper.'}
    ]},
 
+  // ---------------- external bundles: desktop ----------------
   {id:'kde_core', label:'KDE Plasma core', sub:'shell, settings, devices, power', col:3, group:'KDE desktop', kind:'bundle', tags:['default'], size:null,
    desc:'Plasma desktop/workspace and the KDE integration packages named by veldmuis-desktop-kde.',
    why:'Provides the desktop shell, settings app, screen management, lock screen, portal backend, network applet, Bluetooth integration, GTK config sync and power management.',
@@ -621,6 +633,7 @@ const NODES = [
      {name:'breeze-gtk', size:1.2, why:'Breeze widget theme for GTK apps.'}
    ]},
 
+  // ---------------- external bundles: common ----------------
   {id:'common_cli', label:'common CLI tools', sub:'git, ssh, archives, monitors', col:3, group:'Common tools', kind:'bundle', tags:['default'], size:null,
    desc:'The everyday command-line tools installed by veldmuis-common.',
    why:'A desktop user still needs git/ssh, download and archive tools, a small editor and process monitors. fuse2 is kept for AppImages that still link libfuse.so.2.',
@@ -649,6 +662,7 @@ const NODES = [
      {name:'noto-fonts-emoji', size:10.2, why:'Color emoji.'}
    ]},
 
+  // ---------------- external bundles: multimedia ----------------
   {id:'multimedia_stack', label:'PipeWire stack', sub:'audio + players', col:3, group:'Multimedia', kind:'bundle', tags:['default'], size:null,
    desc:'Audio server, session manager, Pulse compatibility, Plasma volume applet and the two default players.',
    why:'PipeWire is the modern Arch audio stack; Plasma PA is the volume applet; mpv and Strawberry are the default video/music players.',
@@ -663,6 +677,7 @@ const NODES = [
      {name:'pipewire-pulse', size:0.6, why:'PulseAudio compatibility layer.'}
    ]},
 
+  // ---------------- external bundles: runtime ----------------
   {id:'updater_runtime', label:'Skemer runtime', sub:'GTK3 + WebKitGTK', col:3, group:'Terminal + updater', kind:'bundle', tags:['default'], size:null,
    desc:'The GUI toolkit and privilege stack behind veldmuis-skemer.',
    why:'Skemer is a GTK3/WebKitGTK application. This edge is why WebKitGTK, gst-plugins-bad and libayatana-appindicator are in the default install. libalpm is pinned so the prebuilt binary matches pacman ABI.',
@@ -689,6 +704,7 @@ const NODES = [
      {name:'libsoup3', size:2.1, why:'Shared with Skemer.'}
    ]},
 
+  // ---------------- graphics ----------------
   {id:'bash', label:'bash', sub:'shell', col:3, group:'Repo tools', kind:'leaf', tags:['infra'], size:9.6,
    desc:'Bash shell.', why:'Used by Veldmuis scripts and required by veldmuis-mirrorlist, veldmuis-sync and veldmuis-dotfiles.', impact:'Scripts lose their shell.', verdict:'keep', deps:[]},
   {id:'pacman', label:'pacman', sub:'package manager', col:3, group:'Repo tools', kind:'leaf', tags:['infra'], size:5.0,
@@ -866,6 +882,7 @@ const NODES = [
      {name:'libxv', size:0.1, why:'X11 video extension used by nvidia-settings.'}
    ]},
 
+  // ---------------- optional app bundles ----------------
   {id:'discord', label:'discord', sub:'optional chat client', col:3, group:'Optional apps', kind:'pkg', tags:['optional'], size:13.0,
    desc:'Discord chat client, selected independently on the Extras page.',
    why:'Discord is its own checkbox and is installed directly; it costs ~13 MiB incremental.',
@@ -915,6 +932,7 @@ const NODES = [
    impact:'Codex disappears. opencode is unaffected.',
    verdict:'optional', deps:[]},
 
+  // ---------------- hotspots ----------------
   {id:'konsole', label:'konsole', sub:'default terminal', col:4, group:'Size hotspots', kind:'leaf', tags:['default'], size:10.4,
    desc:'KDE terminal emulator. Default TerminalApplication in kdeglobals and part of the live session.',
    why:'Small and already part of the KDE stack; it is the fallback when muis is not selected.',
@@ -1443,6 +1461,7 @@ const edgeLayer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
 const headerLayer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
 viewport.append(edgeLayer, headerLayer, nodeLayer);
 
+// headers
 (function drawHeaders() {
   const seen = new Set();
   NODES.forEach(n => {
@@ -1567,6 +1586,7 @@ function fit() {
 fit();
 window.addEventListener('resize', () => fit());
 
+// pan / zoom
 let dragging = false, sx = 0, sy = 0, stx = 0, sty = 0;
 svg.addEventListener('pointerdown', e => {
   if (e.target.closest('.node')) return;
@@ -1595,6 +1615,7 @@ document.getElementById('zin').onclick = () => { userAdjusted = true; scale = Ma
 document.getElementById('zout').onclick = () => { userAdjusted = true; scale = Math.max(0.25, scale / 1.18); apply(); };
 document.getElementById('zfit').onclick = () => { userAdjusted = false; fit(); };
 
+// highlighting / selection
 let selected = null;
 function hover(id, on) {
   if (selected) return;
@@ -1835,6 +1856,7 @@ document.getElementById('map').addEventListener('click', e => {
   if (!userAdjusted) fit();
 });
 
+// search
 const search = document.getElementById('search');
 let matches = new Set();
 function runSearch() {
@@ -1854,6 +1876,7 @@ search.addEventListener('keydown', e => {
   if (e.key === 'Enter' && matches.size) { e.preventDefault(); select(matches.values().next().value); }
 });
 
+// view tabs
 document.getElementById('viewtabs').addEventListener('click', e => {
   const button = e.target.closest('[data-view]');
   if (button) setView(button.dataset.view);
@@ -1872,6 +1895,7 @@ document.getElementById('gpuSelect').addEventListener('click', e => {
   relayout();
 });
 
+// inventory
 function buildInventory() {
   const map = new Map();
   const push = (name, layer, why, size, build, opt) => {
@@ -1908,6 +1932,7 @@ function renderInventory(filter = '') {
 renderInventory();
 document.getElementById('invSearch').addEventListener('input', e => renderInventory(e.target.value));
 
+// modals
 function closeAll() { document.querySelectorAll('.overlay').forEach(o => o.classList.remove('open')); }
 document.getElementById('btnInventory').onclick = () => document.getElementById('inventoryOverlay').classList.add('open');
 document.querySelectorAll('.closeModal').forEach(b => b.onclick = closeAll);
